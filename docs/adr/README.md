@@ -4,6 +4,6 @@
 
 | 번호 | 결정 | 상태 |
 | --- | --- | --- |
-| [0001](0001-multiplayer-model.md) | 방 단위 협동 + 전 세계 목표 | Proposed |
-| [0002](0002-engine-and-stack.md) | TypeScript 웹 스택 | Proposed |
-| [0003](0003-server-authority-and-cost.md) | 방 단위 서버 권위와 비용 모델 | Proposed |
+| [0001](0001-multiplayer-model.md) | 개인 진행 + 비동기 집단 합산 | Accepted |
+| [0002](0002-engine-and-stack.md) | TypeScript 웹 스택 + 앱 래퍼 | Proposed |
+| [0003](0003-server-authority-and-cost.md) | 서버가 경제를 소유하는 동기화와 비용 모델 | Proposed |
