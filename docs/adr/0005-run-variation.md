@@ -30,7 +30,7 @@
 ### 데이터 형태
 
 ```ts
-type ConstraintTag = "automation" | "tool" | "capacity" | "vision" | "sorting" | "physics";
+type ConstraintTag = "automation" | "tool" | "capacity" | "vision" | "physics";
 
 interface RunModifiers {
   readonly robotsEnabled: boolean;
@@ -69,6 +69,8 @@ interface RunDefinition {
   readonly targetCount: number; // 안전한 정수 범위 안의 값
 }
 ```
+
+정리는 추가하지 않을 수도 있는 부가 모드이므로 분류용 태그나 필드를 미리 넣지 않는다. 추가하기로 정하면 그때 별도 모듈로 만들고, `rulesVersion`을 올려 기존 저장과 구분한다.
 
 ## 자동 검증
 
