@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+<circle cx="24.6" cy="25" r="15.5" fill="#86532b"/>
+<circle cx="24" cy="24" r="14.5" fill="#b97a45"/>
+<circle cx="24" cy="24" r="11.5" fill="#1f3a42"/>
+<g transform="rotate(30 24 24)"><ellipse cx="35.5" cy="24" rx="9" ry="5.4" fill="#35b37e"/>
+<path d="M29 24H40" fill="none" stroke="#7ed9a4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="rotate(90 24 24)"><ellipse cx="35.5" cy="24" rx="9" ry="5.4" fill="#1f8560"/>
+<path d="M29 24H40" fill="none" stroke="#35b37e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="rotate(150 24 24)"><ellipse cx="35.5" cy="24" rx="9" ry="5.4" fill="#35b37e"/>
+<path d="M29 24H40" fill="none" stroke="#7ed9a4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="rotate(210 24 24)"><ellipse cx="35.5" cy="24" rx="9" ry="5.4" fill="#1f8560"/>
+<path d="M29 24H40" fill="none" stroke="#35b37e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="rotate(270 24 24)"><ellipse cx="35.5" cy="24" rx="9" ry="5.4" fill="#35b37e"/>
+<path d="M29 24H40" fill="none" stroke="#7ed9a4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="rotate(330 24 24)"><ellipse cx="35.5" cy="24" rx="9" ry="5.4" fill="#1f8560"/>
+<path d="M29 24H40" fill="none" stroke="#35b37e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="rotate(60 24 24)"><ellipse cx="35.5" cy="24" rx="9" ry="5.4" fill="#35b37e"/>
+<path d="M29 24H40" fill="none" stroke="#7ed9a4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="rotate(180 24 24)"><ellipse cx="35.5" cy="24" rx="9" ry="5.4" fill="#1f8560"/>
+<path d="M29 24H40" fill="none" stroke="#35b37e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="rotate(300 24 24)"><ellipse cx="35.5" cy="24" rx="9" ry="5.4" fill="#35b37e"/>
+<path d="M29 24H40" fill="none" stroke="#7ed9a4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<circle cx="24" cy="24" r="4" fill="#7ed9a4"/>
+</svg>

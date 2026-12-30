@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 384">
+<g transform="rotate(-60 192 192)"><path d="M150 60L168 12Q192 0 216 12L234 60Z" fill="#d9432a"/>
+<path d="M150 56L168 8Q192 -2 214 8L230 56Z" fill="#ff6444"/></g>
+<g transform="rotate(60 192 192)"><path d="M150 60L168 12Q192 0 216 12L234 60Z" fill="#d9432a"/>
+<path d="M150 56L168 8Q192 -2 214 8L230 56Z" fill="#ff6444"/></g>
+<g transform="rotate(180 192 192)"><path d="M150 60L168 12Q192 0 216 12L234 60Z" fill="#d9432a"/>
+<path d="M150 56L168 8Q192 -2 214 8L230 56Z" fill="#ff6444"/></g>
+<circle cx="195" cy="199" r="160" fill="#d8cdb0"/>
+<circle cx="192" cy="190" r="158" fill="#fffdf3"/>
+<circle cx="192" cy="190" r="146" fill="#f6f0dc"/>
+<circle cx="325.3" cy="223.7" r="5" fill="#7f959f"/>
+<circle cx="289.6" cy="285.6" r="5" fill="#7f959f"/>
+<circle cx="227.7" cy="321.3" r="5" fill="#7f959f"/>
+<circle cx="156.3" cy="321.3" r="5" fill="#7f959f"/>
+<circle cx="94.4" cy="285.6" r="5" fill="#7f959f"/>
+<circle cx="58.7" cy="223.7" r="5" fill="#7f959f"/>
+<circle cx="58.7" cy="152.3" r="5" fill="#7f959f"/>
+<circle cx="94.4" cy="90.4" r="5" fill="#7f959f"/>
+<circle cx="156.3" cy="54.7" r="5" fill="#7f959f"/>
+<circle cx="227.7" cy="54.7" r="5" fill="#7f959f"/>
+<circle cx="289.6" cy="90.4" r="5" fill="#7f959f"/>
+<circle cx="325.3" cy="152.3" r="5" fill="#7f959f"/>
+<path d="M66 138Q88 82 142 62" fill="none" stroke="#fffdf3" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="192" cy="190" r="118" fill="#7f959f"/>
+<circle cx="192" cy="188" r="113" fill="#b4c5cc"/>
+<rect x="118" y="206" width="148" height="78" rx="16" fill="#12262c"/>
+<rect x="126" y="214" width="132" height="62" rx="10" fill="#35545c"/>
+<path d="M134 276L152 214H168L150 276Z" fill="#ffd34e"/>
+<path d="M168 276L186 214H202L184 276Z" fill="#ffd34e"/>
+<path d="M202 276L220 214H236L218 276Z" fill="#ffd34e"/>
+<circle cx="192" cy="146" r="55" fill="#d9432a"/>
+<circle cx="191" cy="143" r="52" fill="#ff6444"/>
+<circle cx="192" cy="145" r="43" fill="#3a9ea6"/>
+<circle cx="190" cy="142" r="41" fill="#6fd3d6"/>
+<path d="M154 138Q160 108 192 104Q176 120 172 160Q158 156 154 138Z" fill="#c9f4f2"/>
+</svg>

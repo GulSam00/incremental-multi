@@ -1,0 +1,26 @@
+{
+  "name": "@incremental-multi/assets",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.12.2",
+    "maxrects-packer": "^3.0.0",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource/jua": "^6.0.1",
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
+  },
+  "scripts": {
+    "check": "tsc && node src/cli.ts check && node --test 'test/*.test.ts'",
+    "build": "node src/cli.ts build",
+    "build:preview": "node src/cli.ts build --include-drafts",
+    "concept": "node concept/render.ts"
+  }
+}

@@ -10,3 +10,4 @@
 | [0004](0004-play-modes-and-advantages.md) | 개인/시즌 모드 분리와 어드밴티지 상한 | Proposed |
 | [0005](0005-run-variation.md) | 시드와 데이터로 만드는 회차 변주 | Proposed |
 | [0006](0006-top-down-view.md) | 탑다운 시점 | Accepted |
+| [0007](0007-asset-pipeline.md) | SVG 원본과 목록으로 관리하는 에셋 | Proposed |
