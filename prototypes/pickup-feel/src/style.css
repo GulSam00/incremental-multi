@@ -1,5 +1,6 @@
 :root{color-scheme:light;--ink:#17262e;--paper:#f6ead0;--line:#c9bb9a;--accent:#d8431f;--fill:#eadbb8;--ready:#ffd23f;--corner:4px}
 :root[data-skin=pencil]{--ink:#3a3735;--paper:#fffdf5;--line:#b9b1a1;--accent:#cf3f2e;--fill:#eee7d6;--ready:#f8dc83;--corner:14px 9px 16px 8px/9px 15px 8px 14px}
+:root[data-skin=pixel]{--ink:#1d1b2e;--paper:#fff6df;--line:#bba68f;--accent:#d94a3d;--fill:#efe2c6;--ready:#ffc93c;--corner:0}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{background:var(--ink);color:var(--ink);font:16px/1.4 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}

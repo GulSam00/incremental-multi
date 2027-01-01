@@ -16,11 +16,21 @@ const MAX_TONGS = 7;
 const WORKER_SCALE = 2;
 /** 주인공 테두리 두께(텍스처 픽셀). */
 const HERO_EDGE = 7;
+/** 도트는 돌리면 점이 깨지므로 방향마다 새로 굽는다. */
+const DIRECTIONS = 16;
+const SIZE = { rare: RARE_RADIUS, truck: 74, worker: TUNING.player.radius * WORKER_SCALE, trainee: TUNING.helper.radius * 2, shoe: 7 } as const;
 const POPS = 90;
 
 interface Pop { readonly view: Sprite; velocityX: number; velocityY: number; life: number; duration: number; grow: number }
+/** scale을 곱하면 게임에서의 크기가 된다. */
+interface Picture { readonly texture: Texture; readonly scale: number }
 /** 화풍 하나로 구운 그림 한 벌. */
-interface Look { readonly skin: Skin; readonly items: readonly (readonly Texture[])[]; readonly rare: Texture; readonly worker: Texture; readonly trainee: Texture; readonly shoe: Texture; readonly truck: Texture; readonly ground: Texture }
+interface Look {
+  readonly skin: Skin; readonly ground: Texture;
+  readonly items: readonly (readonly Picture[])[]; readonly rare: Picture; readonly truck: Picture;
+  /** 방향별 그림. 매끈한 화풍은 한 장을 돌려 쓴다. */
+  readonly worker: readonly Picture[]; readonly trainee: readonly Picture[]; readonly shoe: readonly Picture[];
+}
 interface Label { readonly view: Text; life: number }
 
 class SpritePool {
@@ -105,48 +115,65 @@ export class Stage {
     return this.app.renderer.generateTexture({ target: shape, frame: new Rectangle(-half, -half, half * 2, half * 2), resolution: 2, antialias: true });
   }
 
-  private draft(drawing: Drawing, skin: Skin, seed: number): Texture {
-    const size = Math.ceil(UNIT * 2.7);
-    const { canvas, pen } = makeCanvas(size);
-    pen.translate(size / 2, size / 2);
-    skin.paint(pen, drawing, UNIT, seed);
-    return this.upload(canvas);
+  /** radius는 게임에서 보일 반지름. 도트는 그 크기에 맞춰 점 단위로 굽는다. */
+  private draft(drawing: Drawing, skin: Skin, radius: number, seed: number, angle = 0, hero = false): Picture {
+    const unit = skin.dot === undefined ? UNIT : radius / skin.dot;
+    const size = 2 * Math.ceil(unit * 1.35 + 3);
+    const body = makeCanvas(size);
+    body.pen.translate(size / 2, size / 2);
+    skin.paint(body.pen, drawing, unit, seed, angle);
+    return { texture: this.upload(hero ? this.outline(body.canvas, skin) : body.canvas, skin), scale: radius / unit };
   }
 
   /** 물건이 빽빽해도 주인공을 놓치지 않게, 주인공에게만 종이색 테두리를 두른다. */
-  private draftHero(drawing: Drawing, skin: Skin, seed: number): Texture {
-    const size = Math.ceil(UNIT * 2.7);
-    const body = makeCanvas(size);
-    body.pen.translate(size / 2, size / 2);
-    skin.paint(body.pen, drawing, UNIT, seed);
-    const edge = makeCanvas(size);
-    edge.pen.drawImage(body.canvas, 0, 0);
+  private outline(body: HTMLCanvasElement, skin: Skin): HTMLCanvasElement {
+    const edge = makeCanvas(body.width);
+    edge.pen.drawImage(body, 0, 0);
     edge.pen.globalCompositeOperation = 'source-in';
     edge.pen.fillStyle = new Color(skin.paper).toHex();
-    edge.pen.fillRect(0, 0, size, size);
-    const { canvas, pen } = makeCanvas(size);
-    for (let turn = 0; turn < 16; turn++) pen.drawImage(edge.canvas, Math.cos((turn / 8) * Math.PI) * HERO_EDGE, Math.sin((turn / 8) * Math.PI) * HERO_EDGE);
-    pen.drawImage(body.canvas, 0, 0);
-    return this.upload(canvas);
+    edge.pen.fillRect(0, 0, body.width, body.width);
+    const { canvas, pen } = makeCanvas(body.width);
+    for (let turn = 0; turn < 16; turn++) {
+      const x = Math.cos((turn / 8) * Math.PI);
+      const y = Math.sin((turn / 8) * Math.PI);
+      if (skin.dot === undefined) pen.drawImage(edge.canvas, x * HERO_EDGE, y * HERO_EDGE);
+      else pen.drawImage(edge.canvas, Math.round(x), Math.round(y));
+    }
+    pen.drawImage(body, 0, 0);
+    return canvas;
   }
 
-  /** 작게 줄여 그리므로 축소본을 만들어 둬야 가장자리가 지글거리지 않는다. */
-  private upload(canvas: HTMLCanvasElement): Texture {
+  /** 매끈한 화풍은 축소본을 만들어 지글거림을 막고, 도트는 점이 번지지 않게 그대로 확대한다. */
+  private upload(canvas: HTMLCanvasElement, skin: Skin): Texture {
     const texture = Texture.from(canvas);
-    texture.source.autoGenerateMipmaps = true;
-    texture.source.scaleMode = 'linear';
+    texture.source.autoGenerateMipmaps = skin.dot === undefined;
+    texture.source.scaleMode = skin.dot === undefined ? 'linear' : 'nearest';
     return texture;
   }
 
   private makeLook(skin: Skin): Look {
-    const draft = (drawing: Drawing, seed: number): Texture => this.draft(drawing, skin, seed);
-    const ground = makeCanvas(TILE);
+    const draft = (drawing: Drawing, radius: number, seed: number): Picture => this.draft(drawing, skin, radius, seed);
+    const turns = (drawing: Drawing, radius: number, seed: number, hero = false): Picture[] => Array.from(
+      { length: skin.dot === undefined ? 1 : DIRECTIONS },
+      (_, index) => this.draft(drawing, skin, radius, seed, (index / DIRECTIONS) * Math.PI * 2, hero),
+    );
+    const ground = makeCanvas(TILE / (skin.dot ?? 1));
     skin.paintGround(ground.pen);
     return {
-      skin, ground: this.upload(ground.canvas),
-      items: OBJECTS.map((row, size) => row.map((drawing, shape) => draft(drawing, size * 10 + shape))),
-      rare: draft(RARE, 90), worker: this.draftHero(WORKER, skin, 91), trainee: draft(TRAINEE, 92), shoe: draft(SHOE, 93), truck: draft(TRUCK, 94),
+      skin, ground: this.upload(ground.canvas, skin),
+      items: OBJECTS.map((row, size) => row.map((drawing, shape) => draft(drawing, TUNING.sizes[size].radius * DRAW_SCALE[size], size * 10 + shape))),
+      rare: draft(RARE, SIZE.rare, 90), truck: draft(TRUCK, SIZE.truck, 94),
+      worker: turns(WORKER, SIZE.worker, 91, true), trainee: turns(TRAINEE, SIZE.trainee, 92), shoe: turns(SHOE, SIZE.shoe, 93),
     };
+  }
+
+  /** 한 장뿐이면 돌리고, 방향별 그림이 있으면 가장 가까운 것을 고른다. */
+  private face(sprite: Sprite, pictures: readonly Picture[], angle: number): void {
+    const turn = Math.round((angle / (Math.PI * 2)) * pictures.length);
+    const picture = pictures[((turn % pictures.length) + pictures.length) % pictures.length];
+    sprite.texture = picture.texture;
+    sprite.scale.set(picture.scale);
+    sprite.rotation = pictures.length === 1 ? angle : 0;
   }
 
   /** 진행은 그대로 두고 그림만 바꾼다. 같은 순간을 두 화풍으로 비교하기 위해서다. */
@@ -157,9 +184,7 @@ export class Stage {
     const { skin } = look;
     this.app.renderer.background.color = skin.outside;
     this.ground.texture = look.ground;
-    this.worker.texture = look.worker;
-    this.worker.scale.set((TUNING.player.radius * WORKER_SCALE) / UNIT);
-    for (const shoe of this.shoes) { shoe.texture = look.shoe; shoe.scale.set(7 / UNIT); }
+    this.ground.tileScale.set(skin.dot ?? 1);
     for (const label of this.labels) {
       label.view.style.fill = skin.paper;
       label.view.style.stroke = { color: skin.ink, width: 8, join: 'round' };
@@ -174,8 +199,8 @@ export class Stage {
     for (const depot of world.depots) {
       const zone = new Graphics().circle(0, 0, TUNING.depot.reach).fill({ color: look.skin.accent, alpha: 0.14 }).stroke({ width: 3, color: look.skin.accent, alpha: 0.8 });
       zone.position.set(depot.x, depot.y);
-      const truck = new Sprite({ texture: look.truck, anchor: 0.5, x: depot.x, y: depot.y });
-      truck.scale.set(74 / UNIT);
+      const truck = new Sprite({ texture: look.truck.texture, anchor: 0.5, x: depot.x, y: depot.y });
+      truck.scale.set(look.truck.scale);
       this.depots.addChild(zone, truck);
     }
   }
@@ -224,9 +249,10 @@ export class Stage {
       const pop = this.nextPop();
       const direction = Math.random() * Math.PI * 2;
       const speed = 90 + Math.random() * 130;
-      pop.view.texture = this.dot;
+      pop.view.texture = this.look.skin.dot === undefined ? this.dot : Texture.WHITE;
       pop.view.position.set(x, y);
-      pop.view.scale.set(rare ? 0.6 : 0.34);
+      if (this.look.skin.dot === undefined) pop.view.scale.set(rare ? 0.6 : 0.34);
+      else pop.view.setSize(this.look.skin.dot * (rare ? 3 : 2));
       pop.view.tint = rare ? this.look.skin.accent : this.look.skin.paper;
       pop.view.visible = true;
       Object.assign(pop, { velocityX: Math.cos(direction) * speed, velocityY: Math.sin(direction) * speed, life: 0.32, duration: 0.32, grow: 0 });
@@ -264,9 +290,13 @@ export class Stage {
     // 넓은 화면에서도 휴대폰과 비슷한 범위가 보이게 확대한다.
     const base = Math.max(1, Math.min(1.9, Math.min(width / 520, viewHeight / 620)));
     // 강해질수록 조금씩 멀리서 본다. 너무 줄이면 물건 윤곽이 뭉개져 62%에서 멈춘다.
-    const wanted = base * Math.max(0.62, 1.12 - world.stats.range / 230);
+    const smooth = base * Math.max(0.62, 1.12 - world.stats.range / 230);
+    // 도트는 점 하나가 화면 픽셀의 정수배일 때만 고르게 보인다.
+    const perDot = (look.skin.dot ?? 0) * this.app.renderer.resolution;
+    const wanted = perDot === 0 ? smooth : Math.max(1, Math.round(smooth * perDot)) / perDot;
     const ease = 1 - Math.exp(-5 * seconds);
     this.zoom = this.zoom === 0 ? wanted : this.zoom + (wanted - this.zoom) * ease;
+    if (Math.abs(wanted - this.zoom) < 0.003) this.zoom = wanted;
     this.shownRange += (world.stats.range - this.shownRange) * (1 - Math.exp(-12 * seconds));
     const { zoom } = this;
     const { player } = world;
@@ -288,9 +318,8 @@ export class Stage {
 
     this.squash = Math.max(0, this.squash - seconds * 7);
     this.player.position.set(x, y);
-    this.player.rotation = player.facing;
-    this.player.scale.set(1 + this.squash * 0.12);
-    this.walk(Math.hypot(player.velocityX, player.velocityY), seconds);
+    this.player.scale.set(look.skin.dot === undefined ? 1 + this.squash * 0.12 : 1);
+    this.walk(look, player.facing, Math.hypot(player.velocityX, player.velocityY), seconds);
     this.drawRange(look.skin, x, y);
     this.drawTongs(look.skin, world, x, y, mix);
     this.drawHelpers(look, world, mix, seconds);
@@ -303,24 +332,54 @@ export class Stage {
   private drawItem(look: Look, world: World, id: number, mix: number, pool: SpritePool): void {
     const size = world.sizeIndex[id];
     const rare = world.rare[id] === 1;
-    const sprite = pool.take(rare ? look.rare : look.items[size][world.shape[id]]);
+    const picture = rare ? look.rare : look.items[size][world.shape[id]];
+    const sprite = pool.take(picture.texture);
     sprite.x = world.previousX[id] + (world.x[id] - world.previousX[id]) * mix;
     sprite.y = world.previousY[id] + (world.y[id] - world.previousY[id]) * mix;
-    sprite.rotation = rare ? Math.sin(this.time * 4 + id) * 0.25 : world.angle[id];
-    sprite.scale.set((rare ? RARE_RADIUS * (1 + Math.sin(this.time * 6 + id) * 0.08) : TUNING.sizes[size].radius * DRAW_SCALE[size]) / UNIT);
+    const dotted = look.skin.dot !== undefined;
+    const angle = rare ? Math.sin(this.time * 4 + id) * 0.25 : world.angle[id];
+    // 도트는 직각으로만 돌려야 점이 깨지지 않는다.
+    sprite.rotation = dotted ? (rare ? 0 : Math.round(angle / (Math.PI / 2)) * (Math.PI / 2)) : angle;
+    sprite.scale.set(picture.scale * (rare && !dotted ? 1 + Math.sin(this.time * 6 + id) * 0.08 : 1));
   }
 
   /** 발을 번갈아 내디뎌, 미끄러지지 않고 걷는 것처럼 보이게 한다. */
-  private walk(speed: number, seconds: number): void {
+  private walk(look: Look, facing: number, speed: number, seconds: number): void {
     this.stride += speed * seconds * 0.075;
     const swing = Math.sin(this.stride) * Math.min(1, speed / 60);
-    this.shoes[0].position.set(3 + swing * 12, -7);
-    this.shoes[1].position.set(3 - swing * 12, 7);
-    this.worker.rotation = swing * 0.1;
+    const cos = Math.cos(facing);
+    const sin = Math.sin(facing);
+    this.shoes.forEach((shoe, index) => {
+      const side = index === 0 ? -1 : 1;
+      const forward = 3 - swing * 12 * side;
+      shoe.position.set(forward * cos - side * 7 * sin, forward * sin + side * 7 * cos);
+      this.face(shoe, look.shoe, facing);
+    });
+    this.face(this.worker, look.worker, facing + (look.skin.dot === undefined ? swing * 0.1 : 0));
+  }
+
+  /** 도트 화풍의 선. 점을 격자에 맞춰 찍는다. */
+  private dotLine(view: Graphics, fromX: number, fromY: number, toX: number, toY: number, dot: number, thick: number): void {
+    const steps = Math.ceil(Math.max(Math.abs(toX - fromX), Math.abs(toY - fromY)) / dot);
+    for (let step = 0; step <= steps; step++) {
+      const ratio = steps === 0 ? 0 : step / steps;
+      view.rect(Math.round((fromX + (toX - fromX) * ratio) / dot) * dot - (thick * dot) / 2, Math.round((fromY + (toY - fromY) * ratio) / dot) * dot - (thick * dot) / 2, thick * dot, thick * dot);
+    }
   }
 
   private drawRange(skin: Skin, x: number, y: number): void {
-    this.range.clear().circle(x, y, this.shownRange).fill({ color: skin.reach, alpha: 0.1 }).stroke({ width: 2 / this.zoom, color: skin.reach, alpha: 0.6 });
+    this.range.clear();
+    const { dot } = skin;
+    if (dot !== undefined) {
+      const count = Math.round((this.shownRange * Math.PI) / (dot * 2.5));
+      for (let index = 0; index < count; index++) {
+        const angle = (index / count) * Math.PI * 2;
+        this.range.rect(Math.round((x + Math.cos(angle) * this.shownRange) / dot) * dot, Math.round((y + Math.sin(angle) * this.shownRange) / dot) * dot, dot, dot);
+      }
+      this.range.fill({ color: skin.reach, alpha: 0.85 });
+      return;
+    }
+    this.range.circle(x, y, this.shownRange).fill({ color: skin.reach, alpha: 0.1 }).stroke({ width: 2 / this.zoom, color: skin.reach, alpha: 0.6 });
   }
 
   /** 왜 움직이기만 해도 모이는지를 보여 준다. 집게가 물건을 집어 등에 멘 통으로 가져온다. */
@@ -334,6 +393,14 @@ export class Stage {
       y: world.previousY[id] + (world.y[id] - world.previousY[id]) * mix,
     })).filter((item) => Math.hypot(item.x - x, item.y - y) <= length).slice(-MAX_TONGS);
     if (near.length === 0) return;
+    const { dot } = skin;
+    if (dot !== undefined) {
+      for (const [thick, color] of [[3, skin.ink], [1, skin.paper]] as const) {
+        for (const item of near) this.dotLine(this.tongs, x, y, item.x, item.y, dot, thick);
+        this.tongs.fill(color);
+      }
+      return;
+    }
     for (const [width, color] of [[5, skin.ink], [2, skin.paper]] as const) {
       for (const item of near) this.tongs.moveTo(x, y).lineTo(item.x, item.y);
       this.tongs.stroke({ width, color, cap: 'round' });
@@ -350,10 +417,9 @@ export class Stage {
       const wanted = Math.hypot(dx, dy) > 0.2 ? Math.atan2(dy, dx) : before;
       const angle = before + Math.atan2(Math.sin(wanted - before), Math.cos(wanted - before)) * turn;
       this.helperAngles[index] = angle;
-      const sprite = this.helpers.take(look.trainee);
+      const sprite = this.helpers.take(look.trainee[0].texture);
       sprite.position.set(helper.previousX + dx * mix, helper.previousY + dy * mix);
-      sprite.rotation = angle;
-      sprite.scale.set((TUNING.helper.radius * 2) / UNIT);
+      this.face(sprite, look.trainee, angle);
     });
     this.helpers.end();
   }
