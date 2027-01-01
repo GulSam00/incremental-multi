@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>회색 줍기 실험</title>
+<meta name="claude:search" content="세 가지 줍기 방식(끌어당기기, 몰아서 담기, 매달고 오기)을 바꿔 가며 해 보는 탑다운 게임 프로토타입. 회색 도형 1만 개가 깔린 바닥을 손가락이나 마우스로 돌아다니며 줍는다. Gray-box pickup game feel test.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+</head>
+<body>
+<main id="field" aria-label="줍기 화면"></main>
+<div id="hud"><div><div id="count">0</div><div id="held"></div></div><button id="open" type="button">설정과 기록</button></div>
+<section id="panel">
+  <p id="how" role="status">불러오는 중</p>
+  <div class="choices">
+    <button id="mode-magnet" type="button" aria-pressed="true">끌어당기기</button>
+    <button id="mode-push" type="button" aria-pressed="false">몰아서 담기</button>
+    <button id="mode-trail" type="button" aria-pressed="false">매달고 오기</button>
+  </div>
+</section>
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <h1 id="sheet-title">설정과 기록</h1>
+  <h2>움직이는 방법</h2>
+  <div class="choices">
+    <button id="steer-follow" type="button" aria-pressed="true">손가락 위치로</button>
+    <button id="steer-drag" type="button" aria-pressed="false">민 방향으로</button>
+  </div>
+  <h2>방식별 플레이</h2>
+  <table><thead><tr><th>방식</th><th>시간</th><th>개수</th><th>초당</th></tr></thead><tbody id="records"></tbody></table>
+  <h2>화면 속도</h2>
+  <p id="frames"></p>
+  <div class="choices" style="margin-top:18px">
+    <button id="sound" type="button" aria-pressed="true">소리 켜짐</button>
+    <button id="again" type="button">다시 깔기</button>
+    <button id="close" type="button">닫기</button>
+  </div>
+</dialog>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
