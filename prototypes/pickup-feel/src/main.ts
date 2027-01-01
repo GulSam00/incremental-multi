@@ -49,7 +49,7 @@ async function main(): Promise<void> {
   };
 
   let mode: Mode = 'direct';
-  let skin: SkinId = 'poster';
+  let skin: SkinId = 'pixel';
   let preset: PresetName = 'start';
   let world = new World(mode, SEED);
   let progress = new Progress(mode);

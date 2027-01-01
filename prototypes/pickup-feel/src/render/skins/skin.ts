@@ -1,6 +1,6 @@
 import type { Drawing } from '../../data/objects';
 
-export const SKIN_IDS = ['poster', 'pencil', 'pixel'] as const;
+export const SKIN_IDS = ['pixel', 'poster', 'pencil'] as const;
 export type SkinId = (typeof SKIN_IDS)[number];
 
 /** 바닥 무늬 한 칸의 크기(게임 좌표). 이 크기로 이어 붙인다. */
