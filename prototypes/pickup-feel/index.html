@@ -3,34 +3,40 @@
 <head>
 <meta charset="utf-8">
 <title>회색 줍기 실험</title>
-<meta name="claude:search" content="세 가지 줍기 방식(끌어당기기, 몰아서 담기, 매달고 오기)을 바꿔 가며 해 보는 탑다운 게임 프로토타입. 회색 도형 1만 개가 깔린 바닥을 손가락이나 마우스로 돌아다니며 줍는다. Gray-box pickup game feel test.">
+<meta name="claude:search" content="움직이면 저절로 물건이 모이는 탑다운 게임의 회색 프로토타입. 도형을 모아 코인을 얻고 줍는 범위, 속도, 도우미를 강화한다. 시작, 5분쯤, 20분쯤의 세기를 바로 비교할 수 있다. Gray-box incremental collecting prototype.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 </head>
 <body>
 <main id="field" aria-label="줍기 화면"></main>
-<div id="hud"><div><div id="count">0</div><div id="held"></div></div><button id="open" type="button">설정과 기록</button></div>
-<section id="panel">
-  <p id="how" role="status">불러오는 중</p>
-  <div class="choices">
-    <button id="mode-magnet" type="button" aria-pressed="true">끌어당기기</button>
-    <button id="mode-push" type="button" aria-pressed="false">몰아서 담기</button>
-    <button id="mode-trail" type="button" aria-pressed="false">매달고 오기</button>
-  </div>
+<div id="hud"><div id="count">0</div><button id="open" type="button">설정</button></div>
+<p id="how" role="status">불러오는 중</p>
+<section id="panel" aria-label="강화">
+  <p id="wallet"><strong id="coins">0</strong> 코인</p>
+  <div id="cards" class="choices"></div>
 </section>
 <dialog id="sheet" aria-labelledby="sheet-title">
-  <h1 id="sheet-title">설정과 기록</h1>
+  <h1 id="sheet-title">설정</h1>
+  <h2>여기서부터 해 보기</h2>
+  <div class="choices">
+    <button id="preset-start" type="button" aria-pressed="true">시작</button>
+    <button id="preset-middle" type="button" aria-pressed="false">5분쯤</button>
+    <button id="preset-late" type="button" aria-pressed="false">20분쯤</button>
+  </div>
+  <h2>모으는 방식</h2>
+  <div class="choices">
+    <button id="mode-direct" type="button" aria-pressed="true">바로 획득</button>
+    <button id="mode-trail" type="button" aria-pressed="false">매달고 오기</button>
+  </div>
+  <p class="note">둘 중 하나를 누르면 처음부터 다시 시작해요.</p>
   <h2>움직이는 방법</h2>
   <div class="choices">
     <button id="steer-follow" type="button" aria-pressed="true">손가락 위치로</button>
     <button id="steer-drag" type="button" aria-pressed="false">민 방향으로</button>
   </div>
-  <h2>방식별 플레이</h2>
-  <table><thead><tr><th>방식</th><th>시간</th><th>개수</th><th>초당</th></tr></thead><tbody id="records"></tbody></table>
-  <h2>화면 속도</h2>
-  <p id="frames"></p>
+  <h2>기록</h2>
+  <p id="stats"></p>
   <div class="choices" style="margin-top:18px">
     <button id="sound" type="button" aria-pressed="true">소리 켜짐</button>
-    <button id="again" type="button">다시 깔기</button>
     <button id="close" type="button">닫기</button>
   </div>
 </dialog>

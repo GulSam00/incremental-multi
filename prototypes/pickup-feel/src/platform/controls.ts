@@ -19,7 +19,6 @@ export class Controls {
   onFirstTouch: () => void = () => undefined;
   private pointer: { id: number; x: number; y: number; originX: number; originY: number; touch: boolean } | undefined;
   private readonly keys = new Set<string>();
-  private released = false;
 
   constructor(private readonly surface: HTMLElement) {
     surface.addEventListener('pointerdown', (event) => {
@@ -35,9 +34,8 @@ export class Controls {
       Object.assign(this.pointer, this.local(event));
       this.dragOrigin();
     });
-    surface.addEventListener('pointerup', (event) => this.lift(event.pointerId, true));
-    // 전화나 알림으로 끊긴 것은 '손을 뗐다'로 치지 않는다.
-    surface.addEventListener('pointercancel', (event) => this.lift(event.pointerId, false));
+    surface.addEventListener('pointerup', (event) => this.lift(event.pointerId));
+    surface.addEventListener('pointercancel', (event) => this.lift(event.pointerId));
     surface.addEventListener('contextmenu', (event) => event.preventDefault());
     window.addEventListener('keydown', (event) => {
       if (!(event.code in KEYS)) return;
@@ -45,9 +43,7 @@ export class Controls {
       if (this.keys.size === 0) this.onFirstTouch();
       this.keys.add(event.code);
     });
-    window.addEventListener('keyup', (event) => {
-      if (this.keys.delete(event.code) && this.keys.size === 0) this.released = true;
-    });
+    window.addEventListener('keyup', (event) => { this.keys.delete(event.code); });
     window.addEventListener('blur', () => this.clear());
   }
 
@@ -56,10 +52,8 @@ export class Controls {
     return { x: event.clientX - box.left, y: event.clientY - box.top };
   }
 
-  private lift(id: number, counts: boolean): void {
-    if (this.pointer?.id !== id) return;
-    this.pointer = undefined;
-    if (counts) this.released = true;
+  private lift(id: number): void {
+    if (this.pointer?.id === id) this.pointer = undefined;
   }
 
   /** 손가락이 조이스틱 반경을 넘으면 중심이 따라와, 방향을 바로 바꿀 수 있다. */
@@ -77,7 +71,6 @@ export class Controls {
   clear(): void {
     this.pointer = undefined;
     this.keys.clear();
-    this.released = false;
   }
 
   get active(): boolean {
@@ -85,8 +78,7 @@ export class Controls {
   }
 
   read(): StepInput {
-    const { released, pointer } = this;
-    this.released = false;
+    const { pointer } = this;
     let x = 0;
     let y = 0;
     if (pointer !== undefined && this.steering === 'drag') {
@@ -102,6 +94,6 @@ export class Controls {
       }
     }
     const length = Math.max(1, Math.hypot(x, y));
-    return { moveX: x / length, moveY: y / length, released };
+    return { moveX: x / length, moveY: y / length };
   }
 }

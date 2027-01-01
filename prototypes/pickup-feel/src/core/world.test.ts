@@ -1,99 +1,91 @@
 import { describe, expect, it } from 'vitest';
-import { MODES, TUNING, type Mode } from '../data/tuning';
-import { ItemState, World, type StepInput, type WorldEvent } from './world';
+import { MODES, TUNING } from '../data/tuning';
+import { runBot } from './bot';
+import { Progress, statsFor } from './progress';
+import { World, type StepInput, type WorldEvent } from './world';
 
-const STILL: StepInput = { moveX: 0, moveY: 0, released: false };
+const STILL: StepInput = { moveX: 0, moveY: 0 };
+const strong = statsFor({ range: 6, speed: 5, helper: 3, capacity: 5 });
 
-/** 나선으로 걸으며 2초마다 손을 뗀다. 세 방식에 같은 입력을 준다. */
-function play(mode: Mode, seconds: number, seed = 7): { world: World; events: WorldEvent[] } {
-  const world = new World(mode, seed);
+function play(world: World, seconds: number): WorldEvent[] {
   const events: WorldEvent[] = [];
-  const steps = Math.round(seconds / TUNING.stepSeconds);
-  for (let step = 0; step < steps; step++) {
+  for (let step = 0; step < seconds * 60; step++) {
     const turn = Math.sqrt(step) * 0.16;
-    events.push(...world.step({ moveX: Math.cos(turn), moveY: Math.sin(turn), released: step % 120 === 119 }));
+    events.push(...world.step({ moveX: Math.cos(turn), moveY: Math.sin(turn) }));
   }
-  return { world, events };
+  return events;
 }
 
 describe.each(MODES)('%s', (mode) => {
   it('같은 시드와 입력이면 결과가 같다', () => {
-    const first = play(mode, 10).world;
-    const second = play(mode, 10).world;
-    expect(second.collected).toBe(first.collected);
-    expect(second.x).toEqual(first.x);
+    const runs = [0, 1].map(() => {
+      const world = new World(mode, 7);
+      world.stats = strong;
+      play(world, 15);
+      return world;
+    });
+    expect(runs[1].collected).toBe(runs[0].collected);
+    expect(runs[1].x).toEqual(runs[0].x);
   });
 
-  it('물건이 사라지거나 두 번 세어지지 않는다', () => {
-    const { world, events } = play(mode, 30);
-    const gone = world.state.filter((state) => state === ItemState.Gone).length;
-    expect(gone).toBe(world.collected);
-    expect(events.filter((event) => event.type === 'collect')).toHaveLength(world.collected);
+  it('물건 수가 보존되고, 획득은 한 번씩만 세며, 주운 자리는 다시 채워진다', () => {
+    const world = new World(mode, 7);
+    world.stats = strong;
+    const collected = play(world, 40).filter((event) => event.type === 'collect').length;
+    expect(collected).toBe(world.collected);
+    expect(collected + world.carried.length).toBeGreaterThan(0);
+    for (let step = 0; step < 60 * 20; step++) world.step(STILL);
     let onFloor = 0;
     world.grid.forEachInRect(0, 0, world.size, world.size, () => onFloor++);
-    expect(onFloor + world.active.length + world.carried.length + world.collected).toBe(world.count);
+    expect(onFloor + world.carried.length).toBe(world.count);
     expect(world.x.every(Number.isFinite) && world.y.every(Number.isFinite)).toBe(true);
+  });
+
+  it('움직이면 저절로 모으고, 멈추면 더 모으지 않는다', () => {
+    const world = new World(mode, 7);
+    world.stats = strong;
+    play(world, 5);
+    const held = (): number => world.collected + world.carried.length + world.active.length;
+    for (let step = 0; step < 120; step++) world.step(STILL);
+    const settled = held();
+    expect(settled).toBeGreaterThan(0);
+    for (let step = 0; step < 300; step++) world.step(STILL);
+    expect(held()).toBe(settled);
   });
 
   it('벽 밖으로 나가지 않는다', () => {
     const world = new World(mode, 1, 500);
-    for (let step = 0; step < 1500; step++) world.step({ moveX: 1, moveY: 1, released: false });
-    expect(world.player.x).toBeLessThanOrEqual(world.size);
-    expect(world.player.y).toBeLessThanOrEqual(world.size);
+    for (let step = 0; step < 2400; step++) world.step({ moveX: 1, moveY: 1 });
+    expect(Math.max(world.player.x, world.player.y)).toBeLessThanOrEqual(world.size);
+  });
+
+  it('봇: 첫 강화 1분 이내, 목표까지 14~30분, 강화 간격은 2분 이내', () => {
+    const { finishedAt, purchases } = runBot(mode, 20270101, 40 * 60);
+    expect(purchases[0].second).toBeLessThan(60);
+    expect(finishedAt ?? Infinity).toBeGreaterThan(14 * 60);
+    expect(finishedAt ?? Infinity).toBeLessThan(30 * 60);
+    const gaps = purchases.slice(1).map((purchase, index) => purchase.second - purchases[index].second);
+    expect(Math.max(...gaps)).toBeLessThan(120);
   });
 });
 
-it('끌어당기기: 가만히 있어도 범위 안의 물건은 들어온다', () => {
-  const world = new World('magnet', 3);
-  const { x, y } = world.player;
-  for (let step = 0; step < 90; step++) world.step({ moveX: 1, moveY: 0, released: false });
-  for (let step = 0; step < 90; step++) world.step(STILL);
-  expect(world.collected).toBeGreaterThan(0);
-  expect(Math.hypot(world.player.x - x, world.player.y - y)).toBeGreaterThan(100);
-  expect(world.active).toHaveLength(0);
+it('매달기: 한도를 넘지 않고, 수거함에 닿아야 획득한다', () => {
+  const world = new World('trail', 3, TUNING.world.itemCount);
+  const events = play(world, 60);
+  expect(world.carried.length).toBeLessThanOrEqual(world.stats.capacity);
+  if (!events.some((event) => event.type === 'unload')) expect(world.collected).toBe(0);
+  expect(events.some((event) => event.type === 'attach')).toBe(true);
 });
 
-it('몰아서 담기: 손을 떼기 전에는 세지 않고, 더 밀면 더 많이 담긴다', () => {
-  const scoopAfter = (steps: number): number => {
-    const world = new World('push', 3);
-    for (let step = 0; step < steps; step++) world.step({ moveX: 1, moveY: 0, released: false });
-    expect(world.collected).toBe(0);
-    for (let step = 0; step < 120; step++) world.step({ ...STILL, released: step === 0 });
-    return world.collected;
-  };
-  const short = scoopAfter(60);
-  const long = scoopAfter(360);
-  expect(short).toBeGreaterThan(0);
-  expect(long).toBeGreaterThan(short * 1.5);
-});
-
-it('매달고 오기: 수거함에 닿기 전에는 세지 않고, 한도를 넘겨 매달지 않는다', () => {
-  const world = new World('trail', 3);
-  const events: WorldEvent[] = [];
-  for (let step = 0; step < 3000 && world.carried.length < TUNING.trail.capacity; step++) {
-    events.push(...world.step({ moveX: Math.cos(step / 200), moveY: 1, released: false }));
-    if (world.player.y > world.size - 60) break;
-  }
-  expect(world.carried.length).toBeGreaterThan(20);
-  expect(world.carried.length).toBeLessThanOrEqual(TUNING.trail.capacity);
-  const before = world.collected;
-  const held = world.carried.length;
-  for (let step = 0; step < 3000 && world.carried.length > 0; step++) {
-    const depot = world.nearestDepot();
-    const away = Math.hypot(depot.x - world.player.x, depot.y - world.player.y) || 1;
-    const move = away > 40 ? 1 : 0;
-    events.push(...world.step({ moveX: ((depot.x - world.player.x) / away) * move, moveY: ((depot.y - world.player.y) / away) * move, released: false }));
-  }
-  for (let step = 0; step < 90; step++) events.push(...world.step(STILL));
-  expect(world.collected - before).toBeGreaterThanOrEqual(held);
-  expect(events.some((event) => event.type === 'unload' && event.count > 0)).toBe(true);
-});
-
-it('1회차에 필요한 속도(초당 8개)를 세 방식 모두 낼 수 있다', () => {
-  for (const mode of ['magnet', 'push'] as const) {
-    expect(play(mode, 40).world.collected / 40, mode).toBeGreaterThan(8);
-  }
-  // 매달고 오기는 수거함까지 오가는 경로에 달려 있어, 매다는 속도로 확인한다.
-  const { events } = play('trail', 10);
-  expect(events.filter((event) => event.type === 'attach').length / 10).toBeGreaterThan(8);
+it('강화: 코인이 모자라면 그대로이고, 음수가 되지 않는다', () => {
+  const progress = new Progress('direct');
+  expect(progress.buy('range')).toBe(false);
+  expect(progress.levels.range).toBe(0);
+  progress.coins = progress.cost('range');
+  expect(progress.buy('range')).toBe(true);
+  expect(progress.coins).toBe(0);
+  progress.coins = 1e9;
+  expect(progress.buy('capacity')).toBe(false);
+  while (progress.buy('range'));
+  expect(progress.levels.range).toBe(TUNING.upgrades.range.max);
 });

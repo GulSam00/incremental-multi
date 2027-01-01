@@ -1,5 +1,6 @@
-import { TUNING, type Mode } from '../data/tuning';
+import { TUNING, noLevels, type Mode } from '../data/tuning';
 import { SpatialGrid } from './grid';
+import { statsFor, type Stats } from './progress';
 import { createRandom } from './random';
 
 export const ItemState = { Floor: 0, Pulled: 1, Carried: 2, Unloading: 3, Gone: 4 } as const;
@@ -8,19 +9,17 @@ export interface StepInput {
   /** 이동 방향과 세기. 길이는 0~1. */
   readonly moveX: number;
   readonly moveY: number;
-  /** 이번 계산에서 손을 뗐는가. '몰아서 담기'에서 담는 신호다. */
-  readonly released: boolean;
 }
 
 /** 화면과 소리는 이 사건만 보고 반응한다. 규칙은 화면을 모른다. */
 export type WorldEvent =
-  | { readonly type: 'collect'; readonly x: number; readonly y: number; readonly size: number; readonly rare: boolean }
+  | { readonly type: 'collect'; readonly x: number; readonly y: number; readonly size: number; readonly rare: boolean; readonly value: number }
   | { readonly type: 'attach'; readonly x: number; readonly y: number; readonly rare: boolean }
-  | { readonly type: 'scoop'; readonly x: number; readonly y: number; readonly count: number }
   | { readonly type: 'unload'; readonly x: number; readonly y: number; readonly count: number }
   | { readonly type: 'full' };
 
 export interface Point { x: number; y: number }
+export interface Helper extends Point { previousX: number; previousY: number; target: number }
 
 export class World {
   readonly size = TUNING.world.size;
@@ -40,20 +39,23 @@ export class World {
   /** 바닥을 떠나 매 계산마다 움직이는 물건. */
   readonly active: number[] = [];
   readonly carried: number[] = [];
+  readonly helpers: Helper[] = [];
+  /** 강화하면 바깥에서 바꿔 끼운다. */
+  stats: Stats = statsFor(noLevels());
   collected = 0;
-  pileCount = 0;
-  pileRadius: number = TUNING.push.zoneBase;
 
   private readonly velocityX: Float32Array;
   private readonly velocityY: Float32Array;
   private readonly age: Float32Array;
   private readonly goal: Uint8Array;
   private readonly path: Point[] = [];
-  private turn = 0;
   private unloadBudget = 0;
   private unloadRun = 0;
   private wasFull = false;
-  private pushed: number[] = [];
+  private clock = 0;
+  private readonly waiting: { readonly id: number; readonly at: number }[] = [];
+  private readonly random: () => number;
+  private readonly clusters: readonly Point[];
   private events: WorldEvent[] = [];
 
   constructor(readonly mode: Mode, seed: number, count: number = TUNING.world.itemCount) {
@@ -73,49 +75,59 @@ export class World {
     this.goal = new Uint8Array(count);
     this.grid = new SpatialGrid(this.size, TUNING.world.cell, count);
 
-    const middle = this.size / 2;
-    const near = TUNING.depot.inset;
-    const far = this.size - near;
-    this.depots = [{ x: middle, y: middle - 150 }, { x: near, y: near }, { x: far, y: near }, { x: near, y: far }, { x: far, y: far }];
-    this.player.x = this.player.previousX = middle;
-    this.player.y = this.player.previousY = middle;
-    this.path.push({ x: middle, y: middle });
-    this.scatter(createRandom(seed));
-  }
-
-  private scatter(random: () => number): void {
-    const { clusterCount, clusterShare, clusterSpread, startClear } = TUNING.world;
-    const inside = (value: number): number => Math.max(24, Math.min(this.size - 24, value));
-    const clusters = Array.from({ length: clusterCount }, () => ({ x: random() * this.size, y: random() * this.size }));
-    for (let id = 0; id < this.count; id++) {
-      let x = random() * this.size;
-      let y = random() * this.size;
-      if (random() < clusterShare) {
-        const cluster = clusters[Math.floor(random() * clusters.length)];
-        const distance = Math.sqrt(-2 * Math.log(1 - random())) * clusterSpread;
-        const direction = random() * Math.PI * 2;
-        x = cluster.x + Math.cos(direction) * distance;
-        y = cluster.y + Math.sin(direction) * distance;
-      }
-      const fromStartX = x - this.size / 2;
-      const fromStartY = y - this.size / 2;
-      const fromStart = Math.hypot(fromStartX, fromStartY);
-      if (fromStart < startClear) {
-        const scale = (startClear + fromStart) / Math.max(1, fromStart);
-        x = this.size / 2 + fromStartX * scale;
-        y = this.size / 2 + fromStartY * scale;
-      }
-      this.x[id] = this.previousX[id] = inside(x);
-      this.y[id] = this.previousY[id] = inside(y);
-      this.grid.place(id, this.x[id], this.y[id]);
-
-      let roll = random();
+    const { perSide } = TUNING.depot;
+    const gap = this.size / perSide;
+    this.depots = mode === 'trail'
+      ? Array.from({ length: perSide * perSide }, (_, index) => ({ x: ((index % perSide) + 0.5) * gap, y: (Math.floor(index / perSide) + 0.5) * gap }))
+      : [];
+    const start = { x: this.size / 2, y: this.size / 2 };
+    this.player.x = this.player.previousX = start.x;
+    this.player.y = this.player.previousY = start.y;
+    this.path.push(start);
+    this.random = createRandom(seed);
+    this.clusters = Array.from({ length: TUNING.world.clusterCount }, () => ({ x: this.random() * this.size, y: this.random() * this.size }));
+    for (let id = 0; id < count; id++) {
+      let roll = this.random();
       let size = 0;
       while (size < TUNING.sizes.length - 1 && roll >= TUNING.sizes[size].share) roll -= TUNING.sizes[size++].share;
       this.sizeIndex[id] = size;
-      this.shape[id] = Math.floor(random() * 6);
-      this.rare[id] = random() < TUNING.rareChance ? 1 : 0;
-      this.angle[id] = random() * Math.PI * 2;
+      this.shape[id] = Math.floor(this.random() * 6);
+      this.rare[id] = this.random() < TUNING.rare.chance ? 1 : 0;
+      this.angle[id] = this.random() * Math.PI * 2;
+      this.putOnFloor(id, TUNING.world.startClear);
+    }
+  }
+
+  /** 무리 지어 놓되, 플레이어에게서 clear보다 가까우면 다시 뽑는다. */
+  private putOnFloor(id: number, clear: number): void {
+    const { clusterShare, clusterSpread } = TUNING.world;
+    const inside = (value: number): number => Math.max(24, Math.min(this.size - 24, value));
+    let x = 0;
+    let y = 0;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      x = this.random() * this.size;
+      y = this.random() * this.size;
+      if (this.random() < clusterShare) {
+        const cluster = this.clusters[Math.floor(this.random() * this.clusters.length)];
+        const distance = Math.sqrt(-2 * Math.log(1 - this.random())) * clusterSpread;
+        const direction = this.random() * Math.PI * 2;
+        x = inside(cluster.x + Math.cos(direction) * distance);
+        y = inside(cluster.y + Math.sin(direction) * distance);
+      }
+      if (Math.hypot(x - this.player.x, y - this.player.y) > clear) break;
+    }
+    this.x[id] = this.previousX[id] = inside(x);
+    this.y[id] = this.previousY[id] = inside(y);
+    this.state[id] = ItemState.Floor;
+    this.grid.place(id, this.x[id], this.y[id]);
+  }
+
+  /** 주운 자리는 비워 두지 않는다. 화면 밖에서 새 물건이 나타나 바닥 정리가 되지 않게 한다. */
+  private refill(dt: number): void {
+    this.clock += dt;
+    while (this.waiting.length > 0 && this.waiting[0].at <= this.clock) {
+      const next = this.waiting.shift();
+      if (next !== undefined) this.putOnFloor(next.id, TUNING.world.respawnDistance);
     }
   }
 
@@ -124,26 +136,19 @@ export class World {
     this.events = [];
     this.rememberPositions();
     this.movePlayer(input, dt);
-    switch (this.mode) {
-      case 'magnet':
-        this.pullNearby(TUNING.magnet.range);
-        break;
-      case 'push':
-        this.pushPile(dt);
-        if (input.released) this.scoop();
-        break;
-      case 'trail':
-        this.attachNearby();
-        this.dragCarried(dt);
-        this.unload(dt);
-        break;
+    this.takeNearby(this.player.x, this.player.y, this.stats.range);
+    this.moveHelpers(input, dt);
+    if (this.mode === 'trail') {
+      this.dragCarried(dt);
+      this.unload(dt);
     }
     this.moveActive(dt);
+    this.refill(dt);
     return this.events;
   }
 
-  nearestDepot(): Point {
-    return this.depots.reduce((best, depot) => (this.distanceTo(depot) < this.distanceTo(best) ? depot : best));
+  nearestDepot(): Point | undefined {
+    return this.depots.reduce<Point | undefined>((best, depot) => (best === undefined || this.distanceTo(depot) < this.distanceTo(best) ? depot : best), undefined);
   }
 
   private distanceTo(point: Point): number {
@@ -153,7 +158,7 @@ export class World {
   private rememberPositions(): void {
     this.player.previousX = this.player.x;
     this.player.previousY = this.player.y;
-    for (const list of [this.active, this.carried, this.pushed]) {
+    for (const list of [this.active, this.carried]) {
       for (const id of list) {
         this.previousX[id] = this.x[id];
         this.previousY[id] = this.y[id];
@@ -165,20 +170,15 @@ export class World {
     const { player } = this;
     const length = Math.hypot(input.moveX, input.moveY);
     const limit = length > 1 ? 1 / length : 1;
-    const load = this.carried.length / TUNING.trail.capacity;
-    const speed = TUNING.player.speed * (1 - TUNING.trail.slowdownAtFull * load) * limit;
+    const load = this.carried.length / this.stats.capacity;
+    const speed = this.stats.speed * (1 - TUNING.trail.slowdownAtFull * load) * limit;
     const blend = 1 - Math.exp(-TUNING.player.response * dt);
     player.velocityX += (input.moveX * speed - player.velocityX) * blend;
     player.velocityY += (input.moveY * speed - player.velocityY) * blend;
     const margin = TUNING.player.radius;
     player.x = Math.max(margin, Math.min(this.size - margin, player.x + player.velocityX * dt));
     player.y = Math.max(margin, Math.min(this.size - margin, player.y + player.velocityY * dt));
-    if (length > 0.08) {
-      const wanted = Math.atan2(input.moveY, input.moveX);
-      const turn = Math.atan2(Math.sin(wanted - player.facing), Math.cos(wanted - player.facing));
-      const most = this.mode === 'push' ? TUNING.push.turnRate * dt : Math.PI;
-      player.facing += Math.max(-most, Math.min(most, turn));
-    }
+    if (length > 0.08) player.facing = Math.atan2(input.moveY, input.moveX);
     const last = this.path[0];
     if (Math.hypot(player.x - last.x, player.y - last.y) >= 4) {
       this.path.unshift({ x: player.x, y: player.y });
@@ -194,11 +194,11 @@ export class World {
   }
 
   /** goal 0은 플레이어, 1 이상은 수거함 번호 + 1. */
-  private startPull(id: number, goal: number, delay: number): void {
+  private startPull(id: number, goal: number): void {
     this.grid.remove(id);
     this.state[id] = goal === 0 ? ItemState.Pulled : ItemState.Unloading;
     this.goal[id] = goal;
-    this.age[id] = -delay;
+    this.age[id] = 0;
     this.previousX[id] = this.x[id];
     this.previousY[id] = this.y[id];
     const target = goal === 0 ? this.player : this.depots[goal - 1];
@@ -210,8 +210,73 @@ export class World {
     this.active.push(id);
   }
 
-  private pullNearby(range: number): void {
-    this.forEachFloorItem(this.player.x, this.player.y, range, (id) => this.startPull(id, 0, 0));
+  /** 두 방식의 차이는 여기뿐이다. 바로 획득하거나, 꼬리에 매단다. */
+  private take(id: number): boolean {
+    if (this.mode === 'direct') {
+      this.startPull(id, 0);
+      return true;
+    }
+    if (this.carried.length >= this.stats.capacity) return false;
+    this.grid.remove(id);
+    this.state[id] = ItemState.Carried;
+    this.previousX[id] = this.x[id];
+    this.previousY[id] = this.y[id];
+    this.carried.push(id);
+    this.events.push({ type: 'attach', x: this.x[id], y: this.y[id], rare: this.rare[id] === 1 });
+    return true;
+  }
+
+  private takeNearby(x: number, y: number, range: number): void {
+    let blocked = false;
+    this.forEachFloorItem(x, y, range, (id) => {
+      if (!this.take(id)) blocked = true;
+    });
+    if (blocked && !this.wasFull) this.events.push({ type: 'full' });
+    this.wasFull = blocked || (this.wasFull && this.carried.length >= this.stats.capacity);
+  }
+
+  /** 도우미도 플레이어가 움직일 때만 일한다. '이동하면 수집'이라는 틀을 지키기 위해서다. */
+  private moveHelpers(input: StepInput, dt: number): void {
+    const { player, helpers } = this;
+    while (helpers.length < this.stats.helper) helpers.push({ x: player.x, y: player.y, previousX: player.x, previousY: player.y, target: -1 });
+    const moving = Math.hypot(input.moveX, input.moveY) > 0.08;
+    const { leash, reach, speedRatio } = TUNING.helper;
+    helpers.forEach((helper, index) => {
+      helper.previousX = helper.x;
+      helper.previousY = helper.y;
+      const free = this.mode === 'direct' || this.carried.length < this.stats.capacity;
+      const valid = helper.target >= 0 && this.state[helper.target] === ItemState.Floor
+        && Math.hypot(this.x[helper.target] - player.x, this.y[helper.target] - player.y) < leash + this.stats.range;
+      if (!valid) helper.target = moving && free ? this.findFor(index) : -1;
+      const around = (index / helpers.length) * Math.PI * 2 + this.clock * 0.8;
+      const goalX = helper.target >= 0 && moving ? this.x[helper.target] : player.x + Math.cos(around) * 40;
+      const goalY = helper.target >= 0 && moving ? this.y[helper.target] : player.y + Math.sin(around) * 40;
+      const distance = Math.hypot(goalX - helper.x, goalY - helper.y);
+      const pace = Math.min(distance, this.stats.speed * speedRatio * dt);
+      if (distance > 0.01) {
+        helper.x += ((goalX - helper.x) / distance) * pace;
+        helper.y += ((goalY - helper.y) / distance) * pace;
+      }
+      if (moving) this.forEachFloorItem(helper.x, helper.y, reach, (id) => { this.take(id); });
+    });
+  }
+
+  /** 도우미마다 맡는 방향을 나눠, 같은 물건으로 몰리지 않게 한다. */
+  private findFor(index: number): number {
+    const { player, helpers, stats } = this;
+    const direction = player.facing + ((index + 0.5) / helpers.length - 0.5) * Math.PI * 1.4;
+    const away = stats.range + TUNING.helper.leash * 0.5;
+    const centerX = player.x + Math.cos(direction) * away;
+    const centerY = player.y + Math.sin(direction) * away;
+    let best = -1;
+    let bestDistance = Infinity;
+    this.forEachFloorItem(centerX, centerY, TUNING.helper.leash * 0.5, (id, distance) => {
+      if (distance < bestDistance) {
+        best = id;
+        bestDistance = distance;
+      }
+    });
+    return best;
   }
 
   private moveActive(dt: number): void {
@@ -247,117 +312,16 @@ export class World {
   private finish(id: number, at: Point): void {
     this.state[id] = ItemState.Gone;
     this.collected += 1;
-    this.events.push({ type: 'collect', x: at.x, y: at.y, size: this.sizeIndex[id], rare: this.rare[id] === 1 });
-  }
-
-  /** 앞쪽의 더미를 통째로 옮기고 서로 겹치지 않게 밀어낸다. 더미가 커질수록 밀 수 있는 범위도 넓어진다. */
-  private pushPile(dt: number): void {
-    const { player } = this;
-    const { reach, zoneBase, zonePerRoot, zoneMax, grip, gather } = TUNING.push;
-    const radius = Math.min(zoneMax, zoneBase + Math.sqrt(this.pileCount) * zonePerRoot);
-    this.pileRadius = radius;
-    const ahead = reach + radius * 0.5;
-    const centerX = player.x + Math.cos(player.facing) * ahead;
-    const centerY = player.y + Math.sin(player.facing) * ahead;
-    const moveX = (player.x - player.previousX) * grip;
-    const moveY = (player.y - player.previousY) * grip;
-    const moving = Math.hypot(moveX, moveY) > 0.05;
-    const pile: number[] = [];
-    this.forEachFloorItem(centerX, centerY, radius, (id) => pile.push(id));
-    this.pileCount = pile.length;
-    const before = this.pushed;
-    this.pushed = pile;
-    for (const id of before) {
-      this.previousX[id] = this.x[id];
-      this.previousY[id] = this.y[id];
-    }
-    if (!moving) return;
-
-    for (const id of pile) {
-      this.previousX[id] = this.x[id];
-      this.previousY[id] = this.y[id];
-      this.x[id] += moveX + (centerX - this.x[id]) * gather * dt;
-      this.y[id] += moveY + (centerY - this.y[id]) * gather * dt;
-      const fromX = this.x[id] - player.x;
-      const fromY = this.y[id] - player.y;
-      const distance = Math.max(0.01, Math.hypot(fromX, fromY));
-      const keep = TUNING.player.radius + this.radiusOf(id);
-      if (distance < keep) {
-        this.x[id] = player.x + (fromX / distance) * keep;
-        this.y[id] = player.y + (fromY / distance) * keep;
-      }
-    }
-    // 큰 더미는 절반씩 번갈아 밀어내 저사양 휴대폰의 계산량을 줄인다.
-    this.turn = 1 - this.turn;
-    for (let index = this.turn; index < pile.length; index += 2) this.separate(pile[index]);
-    for (const id of pile) {
-      this.x[id] = Math.max(8, Math.min(this.size - 8, this.x[id]));
-      this.y[id] = Math.max(8, Math.min(this.size - 8, this.y[id]));
-      this.grid.place(id, this.x[id], this.y[id]);
-    }
-  }
-
-  private radiusOf(id: number): number {
-    return TUNING.sizes[this.sizeIndex[id]].radius;
-  }
-
-  private separate(id: number): void {
-    const own = this.radiusOf(id);
-    const reach = own + TUNING.sizes[TUNING.sizes.length - 1].radius;
-    this.grid.forEachInRect(this.x[id] - reach, this.y[id] - reach, this.x[id] + reach, this.y[id] + reach, (other) => {
-      if (other === id) return;
-      const dx = this.x[other] - this.x[id];
-      const dy = this.y[other] - this.y[id];
-      const distance = Math.hypot(dx, dy);
-      // 조금 겹치게 두어야 쌓인 느낌이 난다.
-      const overlap = (own + this.radiusOf(other)) * 0.82 - distance;
-      if (overlap <= 0 || distance < 0.01) return;
-      const shift = (overlap * TUNING.push.spread) / distance;
-      this.x[id] -= dx * shift;
-      this.y[id] -= dy * shift;
-      this.x[other] += dx * shift;
-      this.y[other] += dy * shift;
-    });
-  }
-
-  private scoop(): void {
-    const { player } = this;
-    const ahead = TUNING.push.reach + this.pileRadius * 0.5;
-    const radius = Math.max(TUNING.push.minScoop, this.pileRadius + TUNING.push.scoopMargin);
-    const centerX = player.x + Math.cos(player.facing) * ahead;
-    const centerY = player.y + Math.sin(player.facing) * ahead;
-    let count = 0;
-    this.forEachFloorItem(centerX, centerY, radius, (id) => {
-      const fromPlayer = Math.hypot(this.x[id] - player.x, this.y[id] - player.y);
-      this.startPull(id, 0, fromPlayer * 0.0012);
-      count += 1;
-    });
-    this.pushed = [];
-    this.pileCount = 0;
-    if (count > 0) this.events.push({ type: 'scoop', x: centerX, y: centerY, count });
-  }
-
-  private attachNearby(): void {
-    const { range, capacity } = TUNING.trail;
-    let blocked = false;
-    this.forEachFloorItem(this.player.x, this.player.y, range, (id) => {
-      if (this.carried.length >= capacity) {
-        blocked = true;
-        return;
-      }
-      this.grid.remove(id);
-      this.state[id] = ItemState.Carried;
-      this.previousX[id] = this.x[id];
-      this.previousY[id] = this.y[id];
-      this.carried.push(id);
-      this.events.push({ type: 'attach', x: this.x[id], y: this.y[id], rare: this.rare[id] === 1 });
-    });
-    if (blocked && !this.wasFull) this.events.push({ type: 'full' });
-    this.wasFull = blocked || (this.wasFull && this.carried.length >= capacity);
+    this.waiting.push({ id, at: this.clock + TUNING.world.respawnSeconds });
+    const rare = this.rare[id] === 1;
+    const value = rare ? TUNING.rare.value : TUNING.sizes[this.sizeIndex[id]].value;
+    this.events.push({ type: 'collect', x: at.x, y: at.y, size: this.sizeIndex[id], rare, value });
   }
 
   private dragCarried(dt: number): void {
-    const { perRow, spacing, lead, follow } = TUNING.trail;
+    const { spacing, lead, follow, rowsAtFull } = TUNING.trail;
+    // 많이 매달수록 길이보다 폭이 늘어, 꼬리 끝이 화면 밖으로 사라지지 않는다.
+    const perRow = Math.max(4, Math.ceil(this.stats.capacity / rowsAtFull));
     const blend = 1 - Math.exp(-follow * dt);
     let segment = 0;
     let walked = 0;
@@ -389,19 +353,20 @@ export class World {
 
   private unload(dt: number): void {
     const depot = this.nearestDepot();
+    if (depot === undefined) return;
     if (this.carried.length === 0 || this.distanceTo(depot) > TUNING.depot.reach) {
       if (this.unloadRun > 0) this.events.push({ type: 'unload', x: depot.x, y: depot.y, count: this.unloadRun });
       this.unloadRun = 0;
       this.unloadBudget = 0;
       return;
     }
-    this.unloadBudget += TUNING.trail.unloadPerSecond * dt;
+    this.unloadBudget += Math.max(TUNING.trail.unloadPerSecond, this.stats.capacity) * dt;
     while (this.unloadBudget >= 1) {
       const id = this.carried.shift();
       if (id === undefined) break;
       this.unloadBudget -= 1;
       this.unloadRun += 1;
-      this.startPull(id, this.depots.indexOf(depot) + 1, 0);
+      this.startPull(id, this.depots.indexOf(depot) + 1);
     }
   }
 }

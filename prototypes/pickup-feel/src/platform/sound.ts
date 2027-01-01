@@ -48,12 +48,20 @@ export class Sound {
         this.lastNote = now;
         if (event.type === 'attach') this.note(now, 2 + (this.streak++ % 3), 0.05, 'square', 0.05);
         else this.note(now, Math.min(TOP_NOTE, Math.floor(this.streak++ / 2)) - event.size * 3, 0.09 + event.size * 0.04, 'triangle', 0.2);
-      } else if (event.type === 'scoop' || event.type === 'unload') {
+      } else if (event.type === 'unload') {
         this.sweep(now, Math.min(1, event.count / 80));
       } else {
         this.note(now, -6, 0.16, 'square', 0.07);
       }
     }
+  }
+
+  /** 강화: 줍는 소리와 헷갈리지 않게 두 음이 겹쳐 올라간다. */
+  upgraded(): void {
+    const { context } = this;
+    if (!this.enabled || context === undefined || context.state !== 'running') return;
+    for (let step = 0; step < 3; step++) this.note(context.currentTime + step * 0.07, 5 + step * 2, 0.3, 'triangle', 0.28);
+    this.sweep(context.currentTime, 0.6);
   }
 
   private note(at: number, step: number, length: number, wave: OscillatorType, loudness: number): void {

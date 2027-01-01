@@ -50,7 +50,11 @@ export class Stage {
   private ring: Texture | undefined;
   private popIndex = 0;
   private labelIndex = 0;
+  private readonly helpers = new Graphics();
+  private readonly gauge = new Graphics();
   private squash = 0;
+  private zoom = 0;
+  private shownRange = 0;
   private time = 0;
   /** 아래쪽 단추에 가리는 높이. 캐릭터를 남은 영역의 가운데에 둔다. */
   panelHeight = 0;
@@ -65,8 +69,8 @@ export class Stage {
     this.dot = this.bake(new Graphics().circle(0, 0, 8).fill(0xffffff), 10);
     this.ring = this.bake(new Graphics().circle(0, 0, 40).stroke({ width: 4, color: 0xffffff }), 44);
     this.buildPlayer();
-    this.arrow.poly([-9, -11, 13, 0, -9, 11]).fill(COLOR.ink);
-    this.camera.addChild(this.ground, this.floorItems.layer, this.range, this.movingItems.layer, this.player);
+    this.arrow.poly([-9, -11, 13, 0, -9, 11]).fill(0xffffff);
+    this.camera.addChild(this.ground, this.floorItems.layer, this.range, this.movingItems.layer, this.helpers, this.player, this.gauge);
     for (let index = 0; index < POPS; index++) {
       const view = new Sprite({ texture: this.dot, anchor: 0.5, visible: false });
       this.camera.addChild(view);
@@ -106,7 +110,15 @@ export class Stage {
     );
   }
 
+  /** 강화한 순간 범위가 튀어나오듯 커져, 무엇이 달라졌는지 보인다. */
+  upgraded(text: string): void {
+    this.shock(this.player.x, this.player.y, 2.6);
+    this.say(this.player.x, this.player.y - 60, text, 0.75);
+  }
+
   reset(world: World): void {
+    this.shownRange = world.stats.range;
+    this.zoom = 0;
     this.ground.clear().rect(0, 0, world.size, world.size).fill(COLOR.floor);
     // 바닥 표시는 움직이는 속도를 느끼게 하는 용도뿐이다.
     for (let x = 95; x < world.size; x += 190) for (let y = 95; y < world.size; y += 190) this.ground.rect(x - 5, y - 1, 10, 2).rect(x - 1, y - 5, 2, 10);
@@ -131,9 +143,9 @@ export class Stage {
       } else if (event.type === 'attach') {
         this.squash = Math.min(1, this.squash + 0.16);
         this.burst(event.x, event.y, 1, event.rare);
-      } else if (event.type === 'scoop' || event.type === 'unload') {
+      } else if (event.type === 'unload') {
         this.shock(event.x, event.y, 1 + Math.min(2, event.count / 60));
-        this.say(event.x, event.y - 46, `+${event.count}`, Math.min(1.7, 0.8 + event.count / 130));
+        if (event.count >= 5) this.say(event.x, event.y - 46, `+${event.count}`, Math.min(1.7, 0.8 + event.count / 130));
       } else {
         this.say(this.player.x, this.player.y - 46, '가득 찼어요', 0.7);
       }
@@ -188,7 +200,13 @@ export class Stage {
     const { width, height } = this.app.screen;
     const viewHeight = height - this.panelHeight;
     // 넓은 화면에서도 휴대폰과 비슷한 범위가 보이게 확대한다.
-    const zoom = Math.max(1, Math.min(1.9, Math.min(width / 520, viewHeight / 620)));
+    const base = Math.max(1, Math.min(1.9, Math.min(width / 520, viewHeight / 620)));
+    // 강해질수록 조금씩 멀리서 본다. 너무 줄이면 물건 윤곽이 뭉개져 62%에서 멈춘다.
+    const wanted = base * Math.max(0.62, 1.12 - world.stats.range / 230);
+    const ease = 1 - Math.exp(-5 * seconds);
+    this.zoom = this.zoom === 0 ? wanted : this.zoom + (wanted - this.zoom) * ease;
+    this.shownRange += (world.stats.range - this.shownRange) * (1 - Math.exp(-12 * seconds));
+    const { zoom } = this;
     const { player } = world;
     const x = player.previousX + (player.x - player.previousX) * mix;
     const y = player.previousY + (player.y - player.previousY) * mix;
@@ -210,7 +228,9 @@ export class Stage {
     this.player.position.set(x, y);
     this.player.rotation = player.facing;
     this.player.scale.set(1 + this.squash * 0.2);
-    this.drawRange(world, x, y);
+    this.drawRange(x, y);
+    this.drawHelpers(world, mix);
+    this.drawGauge(world, x, y);
     this.drawArrow(world, x, y, width, viewHeight);
     this.moveEffects(seconds);
     this.app.render();
@@ -229,29 +249,43 @@ export class Stage {
     sprite.tint = rare || flying ? COLOR.accent : ITEM_TINTS[(id + size) % ITEM_TINTS.length];
   }
 
-  private drawRange(world: World, x: number, y: number): void {
-    this.range.clear();
-    if (world.mode === 'push') {
-      const ahead = TUNING.push.reach + world.pileRadius * 0.5;
-      const centerX = x + Math.cos(world.player.facing) * ahead;
-      const centerY = y + Math.sin(world.player.facing) * ahead;
-      const radius = Math.max(TUNING.push.minScoop, world.pileRadius + TUNING.push.scoopMargin);
-      this.range.circle(centerX, centerY, radius);
-    } else {
-      this.range.circle(x, y, world.mode === 'magnet' ? TUNING.magnet.range : TUNING.trail.range);
+  private drawRange(x: number, y: number): void {
+    this.range.clear().circle(x, y, this.shownRange).fill({ color: COLOR.accent, alpha: 0.08 }).stroke({ width: 2 / this.zoom, color: COLOR.accent, alpha: 0.7 });
+  }
+
+  private drawHelpers(world: World, mix: number): void {
+    this.helpers.clear();
+    const { radius } = TUNING.helper;
+    for (const helper of world.helpers) {
+      const x = helper.previousX + (helper.x - helper.previousX) * mix;
+      const y = helper.previousY + (helper.y - helper.previousY) * mix;
+      this.helpers.circle(x, y, radius + 5).fill(COLOR.paper).circle(x, y, radius + 1).fill(COLOR.ink).circle(x, y, 3.5).fill(COLOR.accent);
     }
-    this.range.fill({ color: COLOR.accent, alpha: 0.07 }).stroke({ width: 2, color: COLOR.accent, alpha: 0.6 });
+  }
+
+  /** 매단 양은 구석의 숫자 대신 캐릭터 옆에서 보인다. */
+  private drawGauge(world: World, x: number, y: number): void {
+    this.gauge.clear();
+    if (world.mode !== 'trail' || world.carried.length === 0) return;
+    const ratio = Math.min(1, world.carried.length / world.stats.capacity);
+    const radius = TUNING.player.radius + 9;
+    const from = -Math.PI / 2;
+    this.gauge.moveTo(x, y - radius).arc(x, y, radius, from, from + Math.PI * 2 * ratio).stroke({ width: 5, color: ratio >= 1 ? COLOR.accent : COLOR.ink });
   }
 
   private drawArrow(world: World, x: number, y: number, width: number, viewHeight: number): void {
     const depot = world.nearestDepot();
+    this.arrow.visible = false;
+    if (depot === undefined) return;
     const dx = depot.x - x;
     const dy = depot.y - y;
     const zoom = this.camera.scale.x;
     const limitX = width / 2 - 26;
     const limitY = viewHeight / 2 - 26;
     const ratio = Math.max(Math.abs(dx * zoom) / limitX, Math.abs(dy * zoom) / limitY);
-    this.arrow.visible = world.mode === 'trail' && world.carried.length > 0 && ratio > 1;
+    this.arrow.visible = world.carried.length > 0 && ratio > 1;
+    // 가득 찼을 때만 강조한다.
+    this.arrow.tint = world.carried.length >= world.stats.capacity ? COLOR.accent : COLOR.ink;
     if (!this.arrow.visible) return;
     this.arrow.position.set(width / 2 + (dx * zoom) / ratio, Math.max(96, viewHeight / 2 + (dy * zoom) / ratio));
     this.arrow.rotation = Math.atan2(dy, dx);

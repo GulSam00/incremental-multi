@@ -1,17 +1,18 @@
 import './style.css';
+import { Progress, statsFor } from './core/progress';
 import { World } from './core/world';
-import { MODES, TUNING, type Mode } from './data/tuning';
+import { MODES, PRESETS, TUNING, type Mode, type PresetName } from './data/tuning';
 import { Controls } from './platform/controls';
-import { loadRecords, saveRecords } from './platform/records';
 import { Sound } from './platform/sound';
 import { Stage } from './render/stage';
+import { UpgradeCards, formatNumber, setText, upgradeName } from './ui/cards';
 
 const SEED = 20270101;
-const INFO: Readonly<Record<Mode, { name: string; how: string }>> = {
-  magnet: { name: '끌어당기기', how: '가까이 지나가면 빨려 들어와요' },
-  push: { name: '몰아서 담기', how: '밀어서 모으고, 손을 떼면 한 번에 담아요' },
-  trail: { name: '매달고 오기', how: '닿으면 매달려요. 흰 수거함에 쏟으세요' },
+const HOW: Readonly<Record<Mode, string>> = {
+  direct: '화면을 누른 채 움직이면 저절로 모여요',
+  trail: '움직이면 꼬리에 매달려요. 흰 수거함에 들르면 코인이 돼요',
 };
+const PRESET_NAMES: readonly PresetName[] = ['start', 'middle', 'late'];
 
 function need<T extends HTMLElement>(id: string, kind: new () => T): T {
   const found = document.getElementById(id);
@@ -19,17 +20,21 @@ function need<T extends HTMLElement>(id: string, kind: new () => T): T {
   return found;
 }
 
+function press(buttons: Readonly<Record<string, HTMLButtonElement>>, chosen: string): void {
+  for (const [key, button] of Object.entries(buttons)) button.setAttribute('aria-pressed', String(key === chosen));
+}
+
 async function main(): Promise<void> {
   const field = need('field', HTMLElement);
   const count = need('count', HTMLElement);
+  const coins = need('coins', HTMLElement);
   const how = need('how', HTMLElement);
-  const held = need('held', HTMLElement);
   const panel = need('panel', HTMLElement);
   const sheet = need('sheet', HTMLDialogElement);
-  const table = need('records', HTMLTableSectionElement);
-  const frames = need('frames', HTMLElement);
+  const stats = need('stats', HTMLElement);
   const soundButton = need('sound', HTMLButtonElement);
   const modeButtons = Object.fromEntries(MODES.map((mode) => [mode, need(`mode-${mode}`, HTMLButtonElement)]));
+  const presetButtons = Object.fromEntries(PRESET_NAMES.map((name) => [name, need(`preset-${name}`, HTMLButtonElement)]));
   const steerButtons = { follow: need('steer-follow', HTMLButtonElement), drag: need('steer-drag', HTMLButtonElement) };
 
   const stage = new Stage();
@@ -38,30 +43,55 @@ async function main(): Promise<void> {
   const sound = new Sound();
   controls.onFirstTouch = () => {
     sound.unlock();
-    how.classList.add('quiet');
+    how.hidden = true;
   };
-  const records = loadRecords();
-  let world = new World('magnet', SEED);
-  let countBefore = 0;
 
-  const begin = (mode: Mode): void => {
-    // 같은 시드로 다시 깔아 세 방식을 같은 배치에서 비교한다.
+  let mode: Mode = 'direct';
+  let preset: PresetName = 'start';
+  let world = new World(mode, SEED);
+  let progress = new Progress(mode);
+  let head = 0;
+  let playing = 0;
+  let done = false;
+
+  const cards = new UpgradeCards(need('cards', HTMLElement), (upgrade) => {
+    sound.unlock();
+    if (!progress.buy(upgrade)) return;
+    world.stats = statsFor(progress.levels);
+    stage.upgraded(`${upgradeName(upgrade)} 강화!`);
+    sound.upgraded();
+    refresh();
+  });
+
+  const total = (): number => head + world.collected;
+  const refresh = (): void => {
+    setText(count, `${total().toLocaleString('ko-KR')} / ${formatNumber(TUNING.goal)}`);
+    setText(coins, formatNumber(progress.coins));
+    cards.show(progress, mode);
+  };
+  const begin = (): void => {
+    const from = PRESETS[preset];
     world = new World(mode, SEED);
-    countBefore = 0;
+    progress = new Progress(mode, { ...from.levels });
+    progress.coins = from.coins;
+    head = from.collected;
+    world.stats = statsFor(progress.levels);
+    playing = 0;
+    done = false;
     controls.clear();
     stage.reset(world);
-    how.textContent = INFO[mode].how;
-    how.classList.remove('quiet');
-    for (const each of MODES) modeButtons[each].setAttribute('aria-pressed', String(each === mode));
+    how.textContent = HOW[mode];
+    how.hidden = false;
+    press(modeButtons, mode);
+    press(presetButtons, preset);
+    refresh();
   };
-  for (const mode of MODES) modeButtons[mode].addEventListener('click', () => begin(mode));
-  need('again', HTMLButtonElement).addEventListener('click', () => { sheet.close(); begin(world.mode); });
-
+  for (const each of MODES) modeButtons[each].addEventListener('click', () => { mode = each; begin(); sheet.close(); });
+  for (const each of PRESET_NAMES) presetButtons[each].addEventListener('click', () => { preset = each; begin(); sheet.close(); });
   for (const steering of ['follow', 'drag'] as const) {
     steerButtons[steering].addEventListener('click', () => {
       controls.steering = steering;
-      steerButtons.follow.setAttribute('aria-pressed', String(steering === 'follow'));
-      steerButtons.drag.setAttribute('aria-pressed', String(steering === 'drag'));
+      press(steerButtons, steering);
     });
   }
   soundButton.addEventListener('click', () => {
@@ -72,30 +102,25 @@ async function main(): Promise<void> {
   });
 
   const times: number[] = [];
-  const showRecords = (): void => {
-    table.replaceChildren(...MODES.map((mode) => {
-      const { seconds, collected } = records[mode];
-      const row = document.createElement('tr');
-      const cells = [INFO[mode].name, `${Math.floor(seconds / 60)}분 ${Math.floor(seconds % 60)}초`, collected.toLocaleString('ko-KR'), seconds >= 1 ? (collected / seconds).toFixed(1) : '-'];
-      row.append(...cells.map((text) => Object.assign(document.createElement('td'), { textContent: text })));
-      return row;
-    }));
+  need('open', HTMLButtonElement).addEventListener('click', () => {
+    controls.clear();
     const sorted = [...times].sort((a, b) => a - b);
     const typical = sorted[Math.floor(sorted.length / 2)];
     const slow = sorted[Math.floor(sorted.length * 0.95)];
-    frames.textContent = typical === undefined ? '조금 플레이하면 표시돼요.' : `보통 ${Math.round(1 / typical)}fps, 느릴 때 ${Math.round(1 / slow)}fps`;
-  };
-  need('open', HTMLButtonElement).addEventListener('click', () => { controls.clear(); showRecords(); sheet.showModal(); });
+    stats.textContent = typical === undefined || playing < 1 ? '조금 플레이하면 표시돼요.'
+      : `움직인 시간 ${Math.floor(playing / 60)}분 ${Math.floor(playing % 60)}초, 초당 ${(world.collected / playing).toFixed(1)}개. 화면은 보통 ${Math.round(1 / typical)}fps, 느릴 때 ${Math.round(1 / slow)}fps`;
+    sheet.showModal();
+  });
   need('close', HTMLButtonElement).addEventListener('click', () => sheet.close());
 
   const measure = (): void => { stage.panelHeight = panel.offsetHeight; };
   new ResizeObserver(measure).observe(panel);
+  begin();
   measure();
-  begin('magnet');
 
   let last = performance.now();
   let debt = 0;
-  let unsaved = 0;
+  let sinceRefresh = 0;
   const frame = (now: number): void => {
     const elapsed = (now - last) / 1000;
     last = now;
@@ -105,30 +130,33 @@ async function main(): Promise<void> {
     if (!sheet.open) {
       debt += seconds;
       if (controls.active) {
-        records[world.mode].seconds += seconds;
-        unsaved += seconds;
+        playing += seconds;
         if (elapsed < 0.5) times.push(elapsed);
         if (times.length > 900) times.shift();
       }
       while (debt >= TUNING.stepSeconds) {
         const events = world.step(controls.read());
+        for (const event of events) if (event.type === 'collect') progress.coins += event.value;
         stage.react(events);
         sound.react(events);
         debt -= TUNING.stepSeconds;
       }
-      if (world.collected !== countBefore) {
-        records[world.mode].collected += world.collected - countBefore;
-        countBefore = world.collected;
+      if (!done && total() >= TUNING.goal) {
+        done = true;
+        how.textContent = `목표 달성! ${TUNING.goal.toLocaleString('ko-KR')}개를 모았어요. 계속 모아도 돼요`;
+        how.hidden = false;
       }
-      if (unsaved > 3) { saveRecords(records); unsaved = 0; }
     }
-    count.textContent = world.collected.toLocaleString('ko-KR');
-    held.textContent = world.mode === 'push' && world.pileCount > 0 ? `모은 것 ${world.pileCount}`
-      : world.mode === 'trail' ? `매단 것 ${world.carried.length} / ${TUNING.trail.capacity}` : '';
+    // 숫자와 카드는 1초에 10번만 바꾼다.
+    sinceRefresh += seconds;
+    if (sinceRefresh >= 0.1) {
+      refresh();
+      sinceRefresh = 0;
+    }
     stage.draw(world, debt / TUNING.stepSeconds, seconds);
     requestAnimationFrame(frame);
   };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { controls.clear(); saveRecords(records); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) controls.clear(); });
   requestAnimationFrame(frame);
 }
 
