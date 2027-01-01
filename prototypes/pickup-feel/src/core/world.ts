@@ -1,3 +1,4 @@
+import { SHAPES_PER_SIZE } from '../data/objects';
 import { TUNING, noLevels, type Mode } from '../data/tuning';
 import { SpatialGrid } from './grid';
 import { statsFor, type Stats } from './progress';
@@ -91,7 +92,7 @@ export class World {
       let size = 0;
       while (size < TUNING.sizes.length - 1 && roll >= TUNING.sizes[size].share) roll -= TUNING.sizes[size++].share;
       this.sizeIndex[id] = size;
-      this.shape[id] = Math.floor(this.random() * 6);
+      this.shape[id] = Math.floor(this.random() * SHAPES_PER_SIZE);
       this.rare[id] = this.random() < TUNING.rare.chance ? 1 : 0;
       this.angle[id] = this.random() * Math.PI * 2;
       this.putOnFloor(id, TUNING.world.startClear);

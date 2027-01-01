@@ -4,13 +4,14 @@ import { World } from './core/world';
 import { MODES, PRESETS, TUNING, type Mode, type PresetName } from './data/tuning';
 import { Controls } from './platform/controls';
 import { Sound } from './platform/sound';
+import { SKINS, SKIN_IDS, type SkinId } from './render/skins';
 import { Stage } from './render/stage';
 import { UpgradeCards, formatNumber, setText, upgradeName } from './ui/cards';
 
 const SEED = 20270101;
 const HOW: Readonly<Record<Mode, string>> = {
-  direct: '화면을 누른 채 움직이면 저절로 모여요',
-  trail: '움직이면 꼬리에 매달려요. 흰 수거함에 들르면 코인이 돼요',
+  direct: '화면을 누른 채 움직이면 집게가 알아서 집어요',
+  trail: '움직이면 줄에 매달려요. 수거차에 들르면 수당을 받아요',
 };
 const PRESET_NAMES: readonly PresetName[] = ['start', 'middle', 'late'];
 
@@ -35,6 +36,7 @@ async function main(): Promise<void> {
   const soundButton = need('sound', HTMLButtonElement);
   const modeButtons = Object.fromEntries(MODES.map((mode) => [mode, need(`mode-${mode}`, HTMLButtonElement)]));
   const presetButtons = Object.fromEntries(PRESET_NAMES.map((name) => [name, need(`preset-${name}`, HTMLButtonElement)]));
+  const skinButton = need('skin', HTMLButtonElement);
   const steerButtons = { follow: need('steer-follow', HTMLButtonElement), drag: need('steer-drag', HTMLButtonElement) };
 
   const stage = new Stage();
@@ -47,6 +49,7 @@ async function main(): Promise<void> {
   };
 
   let mode: Mode = 'direct';
+  let skin: SkinId = 'poster';
   let preset: PresetName = 'start';
   let world = new World(mode, SEED);
   let progress = new Progress(mode);
@@ -86,6 +89,15 @@ async function main(): Promise<void> {
     press(presetButtons, preset);
     refresh();
   };
+  const wear = (): void => {
+    stage.wear(skin, world);
+    document.documentElement.dataset.skin = skin;
+    skinButton.textContent = `화풍: ${SKINS[skin].name}`;
+  };
+  skinButton.addEventListener('click', () => {
+    skin = SKIN_IDS[(SKIN_IDS.indexOf(skin) + 1) % SKIN_IDS.length];
+    wear();
+  });
   for (const each of MODES) modeButtons[each].addEventListener('click', () => { mode = each; begin(); sheet.close(); });
   for (const each of PRESET_NAMES) presetButtons[each].addEventListener('click', () => { preset = each; begin(); sheet.close(); });
   for (const steering of ['follow', 'drag'] as const) {
@@ -116,6 +128,7 @@ async function main(): Promise<void> {
   const measure = (): void => { stage.panelHeight = panel.offsetHeight; };
   new ResizeObserver(measure).observe(panel);
   begin();
+  wear();
   measure();
 
   let last = performance.now();
@@ -143,7 +156,7 @@ async function main(): Promise<void> {
       }
       if (!done && total() >= TUNING.goal) {
         done = true;
-        how.textContent = `목표 달성! ${TUNING.goal.toLocaleString('ko-KR')}개를 모았어요. 계속 모아도 돼요`;
+        how.textContent = `작업 완료! ${TUNING.goal.toLocaleString('ko-KR')}개를 수거했어요. 계속 일해도 돼요`;
         how.hidden = false;
       }
     }

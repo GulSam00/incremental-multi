@@ -3,10 +3,10 @@ import { statAt } from '../core/progress';
 import { TUNING, UPGRADES, type Mode, type Upgrade } from '../data/tuning';
 
 const TEXT: Readonly<Record<Upgrade, { name: string; show: (value: number) => string }>> = {
-  range: { name: '줍는 범위', show: (value) => `${Math.round(value)}` },
-  speed: { name: '이동 속도', show: (value) => `${Math.round(value)}` },
-  helper: { name: '도우미', show: (value) => `${value}` },
-  capacity: { name: '매다는 양', show: (value) => `${Math.round(value)}` },
+  range: { name: '집게 길이', show: (value) => `${Math.round(value)}` },
+  speed: { name: '작업화', show: (value) => `${Math.round(value)}` },
+  helper: { name: '후임 직원', show: (value) => `${value}` },
+  capacity: { name: '수거 줄', show: (value) => `${Math.round(value)}` },
 };
 export const upgradeName = (upgrade: Upgrade): string => TEXT[upgrade].name;
 
@@ -43,7 +43,7 @@ export class UpgradeCards {
       // disabled로 막으면 초점이 사라지므로, 상태만 알리고 구매 규칙이 거절한다.
       card.button.setAttribute('aria-disabled', String(!ready));
       setText(card.change, full ? show(statAt(upgrade, level)) : `${show(statAt(upgrade, level))} → ${show(statAt(upgrade, level + 1))}`);
-      setText(card.cost, full ? '최대' : `${formatNumber(cost)}코인`);
+      setText(card.cost, full ? '최대' : `${formatNumber(cost)}원`);
       card.bar.style.transform = `scaleX(${full ? 0 : Math.min(1, progress.coins / cost).toFixed(3)})`;
     }
   }

@@ -1,15 +1,26 @@
 import 'pixi.js/unsafe-eval';
-import { Application, Container, Graphics, Rectangle, Sprite, Text, type Texture } from 'pixi.js';
-import { ItemState, type World, type WorldEvent } from '../core/world';
+import { Application, Color, Container, Graphics, Rectangle, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import { type World, type WorldEvent } from '../core/world';
+import { OBJECTS, RARE, SHOE, TRAINEE, TRUCK, WORKER, type Drawing } from '../data/objects';
 import { TUNING } from '../data/tuning';
+import { makeCanvas } from './skins/pen';
+import { SKINS, TILE, type Skin, type SkinId } from './skins';
 
-/** 색은 회색뿐이고, 강조색 하나만 '줍는 순간'과 희귀품에 쓴다. */
-const COLOR = { outside: 0xc9c9c5, floor: 0xefeeea, mark: 0xdcdbd6, ink: 0x23231f, accent: 0xff4f1f, paper: 0xffffff } as const;
-const ITEM_TINTS = [0x8f8e88, 0x76756f, 0x5c5b56] as const;
-const TEXTURE_RADIUS = 24;
+/** 그림의 1이 텍스처에서 몇 픽셀인지. 가장 크게 보일 때도 흐려지지 않을 크기다. */
+const UNIT = 64;
+/** 작은 물건일수록 판정보다 크게 그려야 무엇인지 알아본다. */
+const DRAW_SCALE = [1.6, 1.45, 1.35] as const;
+const RARE_RADIUS = 21;
+/** 집게는 가까운 몇 개에만 그린다. 모두 그리면 후반에 화면이 선으로 덮인다. */
+const MAX_TONGS = 7;
+const WORKER_SCALE = 2;
+/** 주인공 테두리 두께(텍스처 픽셀). */
+const HERO_EDGE = 7;
 const POPS = 90;
 
 interface Pop { readonly view: Sprite; velocityX: number; velocityY: number; life: number; duration: number; grow: number }
+/** 화풍 하나로 구운 그림 한 벌. */
+interface Look { readonly skin: Skin; readonly items: readonly (readonly Texture[])[]; readonly rare: Texture; readonly worker: Texture; readonly trainee: Texture; readonly shoe: Texture; readonly truck: Texture; readonly ground: Texture }
 interface Label { readonly view: Text; life: number }
 
 class SpritePool {
@@ -37,20 +48,27 @@ class SpritePool {
 export class Stage {
   readonly app = new Application();
   private readonly camera = new Container();
-  private readonly ground = new Graphics();
+  private readonly ground = new TilingSprite({ texture: Texture.EMPTY, width: TUNING.world.size, height: TUNING.world.size });
+  private readonly depots = new Container();
   private readonly range = new Graphics();
   private readonly floorItems = new SpritePool();
   private readonly movingItems = new SpritePool();
+  private readonly tongs = new Graphics();
   private readonly player = new Container();
+  private readonly worker = new Sprite({ anchor: 0.5 });
+  private readonly shoes = [new Sprite({ anchor: 0.5 }), new Sprite({ anchor: 0.5 })] as const;
   private readonly arrow = new Graphics();
   private readonly pops: Pop[] = [];
   private readonly labels: Label[] = [];
-  private textures: Texture[] = [];
+  private readonly looks = new Map<SkinId, Look>();
+  private look: Look | undefined;
   private dot: Texture | undefined;
   private ring: Texture | undefined;
   private popIndex = 0;
   private labelIndex = 0;
-  private readonly helpers = new Graphics();
+  private readonly helpers = new SpritePool();
+  private readonly helperAngles: number[] = [];
+  private stride = 0;
   private readonly gauge = new Graphics();
   private squash = 0;
   private zoom = 0;
@@ -61,23 +79,22 @@ export class Stage {
 
   async start(parent: HTMLElement): Promise<void> {
     await this.app.init({
-      resizeTo: parent, background: COLOR.outside, antialias: true, preference: 'webgl',
+      resizeTo: parent, antialias: true, preference: 'webgl',
       resolution: Math.min(2, window.devicePixelRatio), autoDensity: true, autoStart: false,
     });
     parent.append(this.app.canvas);
-    this.textures = this.makeItemTextures();
     this.dot = this.bake(new Graphics().circle(0, 0, 8).fill(0xffffff), 10);
     this.ring = this.bake(new Graphics().circle(0, 0, 40).stroke({ width: 4, color: 0xffffff }), 44);
-    this.buildPlayer();
+    this.player.addChild(...this.shoes, this.worker);
     this.arrow.poly([-9, -11, 13, 0, -9, 11]).fill(0xffffff);
-    this.camera.addChild(this.ground, this.floorItems.layer, this.range, this.movingItems.layer, this.helpers, this.player, this.gauge);
+    this.camera.addChild(this.ground, this.depots, this.range, this.floorItems.layer, this.tongs, this.movingItems.layer, this.helpers.layer, this.player, this.gauge);
     for (let index = 0; index < POPS; index++) {
       const view = new Sprite({ texture: this.dot, anchor: 0.5, visible: false });
       this.camera.addChild(view);
       this.pops.push({ view, velocityX: 0, velocityY: 0, life: 0, duration: 1, grow: 0 });
     }
     for (let index = 0; index < 4; index++) {
-      const view = new Text({ text: '', anchor: 0.5, visible: false, style: { fontFamily: 'system-ui, sans-serif', fontWeight: '800', fontSize: 34, fill: COLOR.accent, stroke: { color: COLOR.paper, width: 7, join: 'round' } } });
+      const view = new Text({ text: '', anchor: 0.5, visible: false, style: { fontFamily: 'system-ui, sans-serif', fontWeight: '800', fontSize: 34, stroke: { width: 8, join: 'round' } } });
       this.camera.addChild(view);
       this.labels.push({ view, life: 0 });
     }
@@ -88,26 +105,79 @@ export class Stage {
     return this.app.renderer.generateTexture({ target: shape, frame: new Rectangle(-half, -half, half * 2, half * 2), resolution: 2, antialias: true });
   }
 
-  private makeItemTextures(): Texture[] {
-    const r = TEXTURE_RADIUS;
-    const white = 0xffffff;
-    const shapes = [
-      new Graphics().circle(0, 0, r).fill(white),
-      new Graphics().roundRect(-r * 0.86, -r * 0.86, r * 1.72, r * 1.72, 7).fill(white),
-      new Graphics().poly([0, -r, r * 0.95, r * 0.72, -r * 0.95, r * 0.72]).fill(white),
-      new Graphics().circle(0, 0, r * 0.74).stroke({ width: r * 0.5, color: white }),
-      new Graphics().roundRect(-r, -r * 0.42, r * 2, r * 0.84, 8).fill(white),
-      new Graphics().regularPoly(0, 0, r, 6).fill(white),
-    ];
-    return shapes.map((shape) => this.bake(shape, r + 2));
+  private draft(drawing: Drawing, skin: Skin, seed: number): Texture {
+    const size = Math.ceil(UNIT * 2.7);
+    const { canvas, pen } = makeCanvas(size);
+    pen.translate(size / 2, size / 2);
+    skin.paint(pen, drawing, UNIT, seed);
+    return this.upload(canvas);
   }
 
-  private buildPlayer(): void {
-    const r = TUNING.player.radius;
-    this.player.addChild(
-      new Graphics().circle(0, 0, r * 1.22).fill({ color: COLOR.ink, alpha: 0.2 }),
-      new Graphics().circle(0, 0, r).fill(COLOR.ink).circle(r * 0.42, -5, 3.4).circle(r * 0.42, 5, 3.4).fill(COLOR.paper),
-    );
+  /** 물건이 빽빽해도 주인공을 놓치지 않게, 주인공에게만 종이색 테두리를 두른다. */
+  private draftHero(drawing: Drawing, skin: Skin, seed: number): Texture {
+    const size = Math.ceil(UNIT * 2.7);
+    const body = makeCanvas(size);
+    body.pen.translate(size / 2, size / 2);
+    skin.paint(body.pen, drawing, UNIT, seed);
+    const edge = makeCanvas(size);
+    edge.pen.drawImage(body.canvas, 0, 0);
+    edge.pen.globalCompositeOperation = 'source-in';
+    edge.pen.fillStyle = new Color(skin.paper).toHex();
+    edge.pen.fillRect(0, 0, size, size);
+    const { canvas, pen } = makeCanvas(size);
+    for (let turn = 0; turn < 16; turn++) pen.drawImage(edge.canvas, Math.cos((turn / 8) * Math.PI) * HERO_EDGE, Math.sin((turn / 8) * Math.PI) * HERO_EDGE);
+    pen.drawImage(body.canvas, 0, 0);
+    return this.upload(canvas);
+  }
+
+  /** 작게 줄여 그리므로 축소본을 만들어 둬야 가장자리가 지글거리지 않는다. */
+  private upload(canvas: HTMLCanvasElement): Texture {
+    const texture = Texture.from(canvas);
+    texture.source.autoGenerateMipmaps = true;
+    texture.source.scaleMode = 'linear';
+    return texture;
+  }
+
+  private makeLook(skin: Skin): Look {
+    const draft = (drawing: Drawing, seed: number): Texture => this.draft(drawing, skin, seed);
+    const ground = makeCanvas(TILE);
+    skin.paintGround(ground.pen);
+    return {
+      skin, ground: this.upload(ground.canvas),
+      items: OBJECTS.map((row, size) => row.map((drawing, shape) => draft(drawing, size * 10 + shape))),
+      rare: draft(RARE, 90), worker: this.draftHero(WORKER, skin, 91), trainee: draft(TRAINEE, 92), shoe: draft(SHOE, 93), truck: draft(TRUCK, 94),
+    };
+  }
+
+  /** 진행은 그대로 두고 그림만 바꾼다. 같은 순간을 두 화풍으로 비교하기 위해서다. */
+  wear(id: SkinId, world: World): void {
+    const look = this.looks.get(id) ?? this.makeLook(SKINS[id]);
+    this.looks.set(id, look);
+    this.look = look;
+    const { skin } = look;
+    this.app.renderer.background.color = skin.outside;
+    this.ground.texture = look.ground;
+    this.worker.texture = look.worker;
+    this.worker.scale.set((TUNING.player.radius * WORKER_SCALE) / UNIT);
+    for (const shoe of this.shoes) { shoe.texture = look.shoe; shoe.scale.set(7 / UNIT); }
+    for (const label of this.labels) {
+      label.view.style.fill = skin.paper;
+      label.view.style.stroke = { color: skin.ink, width: 8, join: 'round' };
+    }
+    this.placeDepots(world);
+  }
+
+  private placeDepots(world: World): void {
+    for (const old of this.depots.removeChildren()) old.destroy();
+    const { look } = this;
+    if (look === undefined) return;
+    for (const depot of world.depots) {
+      const zone = new Graphics().circle(0, 0, TUNING.depot.reach).fill({ color: look.skin.accent, alpha: 0.14 }).stroke({ width: 3, color: look.skin.accent, alpha: 0.8 });
+      zone.position.set(depot.x, depot.y);
+      const truck = new Sprite({ texture: look.truck, anchor: 0.5, x: depot.x, y: depot.y });
+      truck.scale.set(74 / UNIT);
+      this.depots.addChild(zone, truck);
+    }
   }
 
   /** 강화한 순간 범위가 튀어나오듯 커져, 무엇이 달라졌는지 보인다. */
@@ -119,17 +189,7 @@ export class Stage {
   reset(world: World): void {
     this.shownRange = world.stats.range;
     this.zoom = 0;
-    this.ground.clear().rect(0, 0, world.size, world.size).fill(COLOR.floor);
-    // 바닥 표시는 움직이는 속도를 느끼게 하는 용도뿐이다.
-    for (let x = 95; x < world.size; x += 190) for (let y = 95; y < world.size; y += 190) this.ground.rect(x - 5, y - 1, 10, 2).rect(x - 1, y - 5, 2, 10);
-    this.ground.fill(COLOR.mark);
-    if (world.mode === 'trail') {
-      for (const depot of world.depots) {
-        this.ground.circle(depot.x, depot.y, TUNING.depot.reach).fill({ color: COLOR.ink, alpha: 0.07 });
-        this.ground.circle(depot.x, depot.y, TUNING.depot.radius).fill(COLOR.paper).stroke({ width: 5, color: COLOR.ink });
-        this.ground.poly([depot.x - 15, depot.y - 8, depot.x + 15, depot.y - 8, depot.x, depot.y + 15]).fill(COLOR.ink);
-      }
-    }
+    this.placeDepots(world);
     for (const pop of this.pops) { pop.life = 0; pop.view.visible = false; }
     for (const label of this.labels) { label.life = 0; label.view.visible = false; }
   }
@@ -159,7 +219,7 @@ export class Stage {
   }
 
   private burst(x: number, y: number, count: number, rare: boolean): void {
-    if (this.dot === undefined) return;
+    if (this.dot === undefined || this.look === undefined) return;
     for (let index = 0; index < count; index++) {
       const pop = this.nextPop();
       const direction = Math.random() * Math.PI * 2;
@@ -167,19 +227,19 @@ export class Stage {
       pop.view.texture = this.dot;
       pop.view.position.set(x, y);
       pop.view.scale.set(rare ? 0.6 : 0.34);
-      pop.view.tint = rare ? COLOR.accent : COLOR.ink;
+      pop.view.tint = rare ? this.look.skin.accent : this.look.skin.paper;
       pop.view.visible = true;
       Object.assign(pop, { velocityX: Math.cos(direction) * speed, velocityY: Math.sin(direction) * speed, life: 0.32, duration: 0.32, grow: 0 });
     }
   }
 
   private shock(x: number, y: number, strength: number): void {
-    if (this.ring === undefined) return;
+    if (this.ring === undefined || this.look === undefined) return;
     const pop = this.nextPop();
     pop.view.texture = this.ring;
     pop.view.position.set(x, y);
     pop.view.scale.set(0.3);
-    pop.view.tint = COLOR.accent;
+    pop.view.tint = this.look.skin.accent;
     pop.view.visible = true;
     Object.assign(pop, { velocityX: 0, velocityY: 0, life: 0.35, duration: 0.35, grow: strength });
   }
@@ -196,6 +256,8 @@ export class Stage {
 
   /** mix는 직전 계산과 이번 계산 사이의 위치(0~1). */
   draw(world: World, mix: number, seconds: number): void {
+    const { look } = this;
+    if (look === undefined) return;
     this.time += seconds;
     const { width, height } = this.app.screen;
     const viewHeight = height - this.panelHeight;
@@ -218,62 +280,95 @@ export class Stage {
 
     this.floorItems.begin();
     this.movingItems.begin();
-    world.grid.forEachInRect(x - halfWidth, y - above, x + halfWidth, y + below, (id) => this.drawItem(world, id, mix, this.floorItems));
-    for (let index = world.carried.length - 1; index >= 0; index--) this.drawItem(world, world.carried[index], mix, this.movingItems);
-    for (const id of world.active) this.drawItem(world, id, mix, this.movingItems);
+    world.grid.forEachInRect(x - halfWidth, y - above, x + halfWidth, y + below, (id) => this.drawItem(look, world, id, mix, this.floorItems));
+    for (let index = world.carried.length - 1; index >= 0; index--) this.drawItem(look, world, world.carried[index], mix, this.movingItems);
+    for (const id of world.active) this.drawItem(look, world, id, mix, this.movingItems);
     this.floorItems.end();
     this.movingItems.end();
 
     this.squash = Math.max(0, this.squash - seconds * 7);
     this.player.position.set(x, y);
     this.player.rotation = player.facing;
-    this.player.scale.set(1 + this.squash * 0.2);
-    this.drawRange(x, y);
-    this.drawHelpers(world, mix);
-    this.drawGauge(world, x, y);
-    this.drawArrow(world, x, y, width, viewHeight);
+    this.player.scale.set(1 + this.squash * 0.12);
+    this.walk(Math.hypot(player.velocityX, player.velocityY), seconds);
+    this.drawRange(look.skin, x, y);
+    this.drawTongs(look.skin, world, x, y, mix);
+    this.drawHelpers(look, world, mix, seconds);
+    this.drawGauge(look.skin, world, x, y);
+    this.drawArrow(look.skin, world, x, y, width, viewHeight);
     this.moveEffects(seconds);
     this.app.render();
   }
 
-  private drawItem(world: World, id: number, mix: number, pool: SpritePool): void {
-    const sprite = pool.take(this.textures[world.shape[id]]);
+  private drawItem(look: Look, world: World, id: number, mix: number, pool: SpritePool): void {
     const size = world.sizeIndex[id];
     const rare = world.rare[id] === 1;
+    const sprite = pool.take(rare ? look.rare : look.items[size][world.shape[id]]);
     sprite.x = world.previousX[id] + (world.x[id] - world.previousX[id]) * mix;
     sprite.y = world.previousY[id] + (world.y[id] - world.previousY[id]) * mix;
-    sprite.rotation = world.angle[id];
-    const flying = world.state[id] === ItemState.Pulled || world.state[id] === ItemState.Unloading;
-    const pulse = rare ? 1.25 + Math.sin(this.time * 6 + id) * 0.12 : 1;
-    sprite.scale.set((TUNING.sizes[size].radius / TEXTURE_RADIUS) * pulse);
-    sprite.tint = rare || flying ? COLOR.accent : ITEM_TINTS[(id + size) % ITEM_TINTS.length];
+    sprite.rotation = rare ? Math.sin(this.time * 4 + id) * 0.25 : world.angle[id];
+    sprite.scale.set((rare ? RARE_RADIUS * (1 + Math.sin(this.time * 6 + id) * 0.08) : TUNING.sizes[size].radius * DRAW_SCALE[size]) / UNIT);
   }
 
-  private drawRange(x: number, y: number): void {
-    this.range.clear().circle(x, y, this.shownRange).fill({ color: COLOR.accent, alpha: 0.08 }).stroke({ width: 2 / this.zoom, color: COLOR.accent, alpha: 0.7 });
+  /** 발을 번갈아 내디뎌, 미끄러지지 않고 걷는 것처럼 보이게 한다. */
+  private walk(speed: number, seconds: number): void {
+    this.stride += speed * seconds * 0.075;
+    const swing = Math.sin(this.stride) * Math.min(1, speed / 60);
+    this.shoes[0].position.set(3 + swing * 12, -7);
+    this.shoes[1].position.set(3 - swing * 12, 7);
+    this.worker.rotation = swing * 0.1;
   }
 
-  private drawHelpers(world: World, mix: number): void {
-    this.helpers.clear();
-    const { radius } = TUNING.helper;
-    for (const helper of world.helpers) {
-      const x = helper.previousX + (helper.x - helper.previousX) * mix;
-      const y = helper.previousY + (helper.y - helper.previousY) * mix;
-      this.helpers.circle(x, y, radius + 5).fill(COLOR.paper).circle(x, y, radius + 1).fill(COLOR.ink).circle(x, y, 3.5).fill(COLOR.accent);
+  private drawRange(skin: Skin, x: number, y: number): void {
+    this.range.clear().circle(x, y, this.shownRange).fill({ color: skin.reach, alpha: 0.1 }).stroke({ width: 2 / this.zoom, color: skin.reach, alpha: 0.6 });
+  }
+
+  /** 왜 움직이기만 해도 모이는지를 보여 준다. 집게가 물건을 집어 등에 멘 통으로 가져온다. */
+  private drawTongs(skin: Skin, world: World, x: number, y: number, mix: number): void {
+    this.tongs.clear();
+    if (world.mode !== 'direct') return;
+    // 후임이 멀리서 주운 것은 청소부의 집게로 그리지 않는다.
+    const length = this.shownRange * 1.2;
+    const near = world.active.map((id) => ({
+      x: world.previousX[id] + (world.x[id] - world.previousX[id]) * mix,
+      y: world.previousY[id] + (world.y[id] - world.previousY[id]) * mix,
+    })).filter((item) => Math.hypot(item.x - x, item.y - y) <= length).slice(-MAX_TONGS);
+    if (near.length === 0) return;
+    for (const [width, color] of [[5, skin.ink], [2, skin.paper]] as const) {
+      for (const item of near) this.tongs.moveTo(x, y).lineTo(item.x, item.y);
+      this.tongs.stroke({ width, color, cap: 'round' });
     }
   }
 
+  private drawHelpers(look: Look, world: World, mix: number, seconds: number): void {
+    this.helpers.begin();
+    const turn = 1 - Math.exp(-10 * seconds);
+    world.helpers.forEach((helper, index) => {
+      const dx = helper.x - helper.previousX;
+      const dy = helper.y - helper.previousY;
+      const before = this.helperAngles[index] ?? 0;
+      const wanted = Math.hypot(dx, dy) > 0.2 ? Math.atan2(dy, dx) : before;
+      const angle = before + Math.atan2(Math.sin(wanted - before), Math.cos(wanted - before)) * turn;
+      this.helperAngles[index] = angle;
+      const sprite = this.helpers.take(look.trainee);
+      sprite.position.set(helper.previousX + dx * mix, helper.previousY + dy * mix);
+      sprite.rotation = angle;
+      sprite.scale.set((TUNING.helper.radius * 2) / UNIT);
+    });
+    this.helpers.end();
+  }
+
   /** 매단 양은 구석의 숫자 대신 캐릭터 옆에서 보인다. */
-  private drawGauge(world: World, x: number, y: number): void {
+  private drawGauge(skin: Skin, world: World, x: number, y: number): void {
     this.gauge.clear();
     if (world.mode !== 'trail' || world.carried.length === 0) return;
     const ratio = Math.min(1, world.carried.length / world.stats.capacity);
-    const radius = TUNING.player.radius + 9;
+    const radius = TUNING.player.radius * WORKER_SCALE + 7;
     const from = -Math.PI / 2;
-    this.gauge.moveTo(x, y - radius).arc(x, y, radius, from, from + Math.PI * 2 * ratio).stroke({ width: 5, color: ratio >= 1 ? COLOR.accent : COLOR.ink });
+    this.gauge.moveTo(x, y - radius).arc(x, y, radius, from, from + Math.PI * 2 * ratio).stroke({ width: 5, color: ratio >= 1 ? skin.accent : skin.paper });
   }
 
-  private drawArrow(world: World, x: number, y: number, width: number, viewHeight: number): void {
+  private drawArrow(skin: Skin, world: World, x: number, y: number, width: number, viewHeight: number): void {
     const depot = world.nearestDepot();
     this.arrow.visible = false;
     if (depot === undefined) return;
@@ -285,7 +380,7 @@ export class Stage {
     const ratio = Math.max(Math.abs(dx * zoom) / limitX, Math.abs(dy * zoom) / limitY);
     this.arrow.visible = world.carried.length > 0 && ratio > 1;
     // 가득 찼을 때만 강조한다.
-    this.arrow.tint = world.carried.length >= world.stats.capacity ? COLOR.accent : COLOR.ink;
+    this.arrow.tint = world.carried.length >= world.stats.capacity ? skin.accent : skin.paper;
     if (!this.arrow.visible) return;
     this.arrow.position.set(width / 2 + (dx * zoom) / ratio, Math.max(96, viewHeight / 2 + (dy * zoom) / ratio));
     this.arrow.rotation = Math.atan2(dy, dx);

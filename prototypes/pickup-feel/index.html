@@ -2,16 +2,16 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>회색 줍기 실험</title>
-<meta name="claude:search" content="움직이면 저절로 물건이 모이는 탑다운 게임의 회색 프로토타입. 도형을 모아 코인을 얻고 줍는 범위, 속도, 도우미를 강화한다. 시작, 5분쯤, 20분쯤의 세기를 바로 비교할 수 있다. Gray-box incremental collecting prototype.">
+<title>회사 청소부 화풍 비교</title>
+<meta name="claude:search" content="회사 소속 청소부가 골목을 돌며 버려진 물건을 집게로 수거하는 탑다운 게임 프로토타입. 안전 포스터와 색연필 일지, 두 화풍을 같은 장면에서 바꿔 본다. Incremental junk collecting prototype with two art styles.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 </head>
 <body>
 <main id="field" aria-label="줍기 화면"></main>
-<div id="hud"><div id="count">0</div><button id="open" type="button">설정</button></div>
+<div id="hud"><div id="count">0</div><button id="skin" type="button">화풍</button><button id="open" type="button">설정</button></div>
 <p id="how" role="status">불러오는 중</p>
 <section id="panel" aria-label="강화">
-  <p id="wallet"><strong id="coins">0</strong> 코인</p>
+  <p id="wallet">수당 <strong id="coins">0</strong>원</p>
   <div id="cards" class="choices"></div>
 </section>
 <dialog id="sheet" aria-labelledby="sheet-title">
