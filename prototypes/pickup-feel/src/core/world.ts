@@ -49,6 +49,7 @@ export class World {
   private readonly age: Float32Array;
   private readonly goal: Uint8Array;
   private readonly path: Point[] = [];
+  private turn = 0;
   private unloadBudget = 0;
   private unloadRun = 0;
   private wasFull = false;
@@ -286,7 +287,9 @@ export class World {
         this.y[id] = player.y + (fromY / distance) * keep;
       }
     }
-    for (const id of pile) this.separate(id);
+    // 큰 더미는 절반씩 번갈아 밀어내 저사양 휴대폰의 계산량을 줄인다.
+    this.turn = 1 - this.turn;
+    for (let index = this.turn; index < pile.length; index += 2) this.separate(pile[index]);
     for (const id of pile) {
       this.x[id] = Math.max(8, Math.min(this.size - 8, this.x[id]));
       this.y[id] = Math.max(8, Math.min(this.size - 8, this.y[id]));
@@ -302,14 +305,14 @@ export class World {
     const own = this.radiusOf(id);
     const reach = own + TUNING.sizes[TUNING.sizes.length - 1].radius;
     this.grid.forEachInRect(this.x[id] - reach, this.y[id] - reach, this.x[id] + reach, this.y[id] + reach, (other) => {
-      if (other <= id) return;
+      if (other === id) return;
       const dx = this.x[other] - this.x[id];
       const dy = this.y[other] - this.y[id];
       const distance = Math.hypot(dx, dy);
       // 조금 겹치게 두어야 쌓인 느낌이 난다.
       const overlap = (own + this.radiusOf(other)) * 0.82 - distance;
       if (overlap <= 0 || distance < 0.01) return;
-      const shift = (overlap * 0.3) / distance;
+      const shift = (overlap * TUNING.push.spread) / distance;
       this.x[id] -= dx * shift;
       this.y[id] -= dy * shift;
       this.x[other] += dx * shift;
