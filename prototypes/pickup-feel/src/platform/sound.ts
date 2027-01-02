@@ -47,7 +47,9 @@ export class Sound {
         if (now - this.lastNote < 0.032) continue;
         this.lastNote = now;
         if (event.type === 'attach') this.note(now, 2 + (this.streak++ % 3), 0.05, 'square', 0.05);
-        else this.note(now, Math.min(TOP_NOTE, Math.floor(this.streak++ / 2)) - event.size * 3, 0.09 + event.size * 0.04, 'triangle', 0.2);
+        else this.note(now, Math.min(TOP_NOTE, Math.floor(this.streak++ / 2)) - Math.round(event.heavy * 6), 0.09 + event.heavy * 0.09, 'triangle', 0.2);
+      } else if (event.type === 'unlock') {
+        for (let step = 0; step < 3; step++) this.note(now + step * 0.1, 7 + step * 3, 0.35, 'triangle', 0.3);
       } else if (event.type === 'unload') {
         this.sweep(now, Math.min(1, event.count / 80));
       } else {

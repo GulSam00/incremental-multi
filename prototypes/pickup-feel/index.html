@@ -2,13 +2,13 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>회사 청소부 화풍 비교</title>
-<meta name="claude:search" content="회사 소속 청소부가 골목을 돌며 버려진 물건을 집게로 수거하는 탑다운 게임 프로토타입. 안전 포스터, 색연필 일지, 도트 세 화풍을 같은 장면에서 바꿔 본다. Incremental junk collecting prototype with three art styles.">
+<title>회사 청소부 골목</title>
+<meta name="claude:search" content="회사 소속 청소부가 골목을 돌며 버려진 물건을 집게로 수거하는 도트 탑다운 게임 프로토타입. 음료 캔 한 종류로 시작해 무거운 물건이 차례로 더해진다. Pixel-art incremental junk collecting prototype.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 </head>
 <body>
 <main id="field" aria-label="줍기 화면"></main>
-<div id="hud"><div id="count">0</div><button id="skin" type="button">화풍</button><button id="open" type="button">설정</button></div>
+<div id="hud"><div id="tally"><div id="count">0</div><div id="next"></div></div><button id="open" type="button">설정</button></div>
 <p id="how" role="status">불러오는 중</p>
 <section id="panel" aria-label="강화">
   <p id="wallet">수당 <strong id="coins">0</strong>원</p>
@@ -19,15 +19,20 @@
   <h2>여기서부터 해 보기</h2>
   <div class="choices">
     <button id="preset-start" type="button" aria-pressed="true">시작</button>
-    <button id="preset-middle" type="button" aria-pressed="false">5분쯤</button>
-    <button id="preset-late" type="button" aria-pressed="false">20분쯤</button>
+    <button id="preset-middle" type="button" aria-pressed="false">중반</button>
+    <button id="preset-late" type="button" aria-pressed="false">후반</button>
+  </div>
+  <h2>물건의 양</h2>
+  <div class="choices">
+    <button id="amount-normal" type="button" aria-pressed="true">보통</button>
+    <button id="amount-triple" type="button" aria-pressed="false">세 배</button>
   </div>
   <h2>모으는 방식</h2>
   <div class="choices">
     <button id="mode-direct" type="button" aria-pressed="true">바로 획득</button>
     <button id="mode-trail" type="button" aria-pressed="false">매달고 오기</button>
   </div>
-  <p class="note">둘 중 하나를 누르면 처음부터 다시 시작해요.</p>
+  <p class="note">위의 단추를 누르면 처음부터 다시 시작해요.</p>
   <h2>움직이는 방법</h2>
   <div class="choices">
     <button id="steer-follow" type="button" aria-pressed="true">손가락 위치로</button>

@@ -1,10 +1,11 @@
 import './style.css';
+import { KINDS } from './data/kinds';
 import { Progress, statsFor } from './core/progress';
 import { World } from './core/world';
 import { MODES, PRESETS, TUNING, type Mode, type PresetName } from './data/tuning';
 import { Controls } from './platform/controls';
 import { Sound } from './platform/sound';
-import { SKINS, SKIN_IDS, type SkinId } from './render/skins';
+import { loadFont } from './platform/font';
 import { Stage } from './render/stage';
 import { UpgradeCards, formatNumber, setText, upgradeName } from './ui/cards';
 
@@ -28,6 +29,7 @@ function press(buttons: Readonly<Record<string, HTMLButtonElement>>, chosen: str
 async function main(): Promise<void> {
   const field = need('field', HTMLElement);
   const count = need('count', HTMLElement);
+  const next = need('next', HTMLElement);
   const coins = need('coins', HTMLElement);
   const how = need('how', HTMLElement);
   const panel = need('panel', HTMLElement);
@@ -36,9 +38,10 @@ async function main(): Promise<void> {
   const soundButton = need('sound', HTMLButtonElement);
   const modeButtons = Object.fromEntries(MODES.map((mode) => [mode, need(`mode-${mode}`, HTMLButtonElement)]));
   const presetButtons = Object.fromEntries(PRESET_NAMES.map((name) => [name, need(`preset-${name}`, HTMLButtonElement)]));
-  const skinButton = need('skin', HTMLButtonElement);
+  const amountButtons = { normal: need('amount-normal', HTMLButtonElement), triple: need('amount-triple', HTMLButtonElement) };
   const steerButtons = { follow: need('steer-follow', HTMLButtonElement), drag: need('steer-drag', HTMLButtonElement) };
 
+  await loadFont();
   const stage = new Stage();
   await stage.start(field);
   const controls = new Controls(stage.app.canvas);
@@ -49,8 +52,8 @@ async function main(): Promise<void> {
   };
 
   let mode: Mode = 'direct';
-  let skin: SkinId = 'pixel';
   let preset: PresetName = 'start';
+  let amount: 'normal' | 'triple' = 'normal';
   let world = new World(mode, SEED);
   let progress = new Progress(mode);
   let head = 0;
@@ -66,18 +69,19 @@ async function main(): Promise<void> {
     refresh();
   });
 
-  const total = (): number => head + world.collected;
   const refresh = (): void => {
-    setText(count, `${total().toLocaleString('ko-KR')} / ${formatNumber(TUNING.goal)}`);
+    setText(count, `${world.collected.toLocaleString('ko-KR')} / ${formatNumber(TUNING.goal)}`);
+    const coming = KINDS[world.unlocked];
+    setText(next, coming === undefined ? '모든 물건이 나왔어요' : `${coming.drawing.name}까지 ${(coming.unlockAt - world.collected).toLocaleString('ko-KR')}개`);
     setText(coins, formatNumber(progress.coins));
     cards.show(progress, mode);
   };
   const begin = (): void => {
     const from = PRESETS[preset];
-    world = new World(mode, SEED);
+    head = from.collected;
+    world = new World(mode, SEED, TUNING.world.itemCount * (amount === 'triple' ? 3 : 1), head);
     progress = new Progress(mode, { ...from.levels });
     progress.coins = from.coins;
-    head = from.collected;
     world.stats = statsFor(progress.levels);
     playing = 0;
     done = false;
@@ -87,19 +91,12 @@ async function main(): Promise<void> {
     how.hidden = false;
     press(modeButtons, mode);
     press(presetButtons, preset);
+    press(amountButtons, amount);
     refresh();
   };
-  const wear = (): void => {
-    stage.wear(skin, world);
-    document.documentElement.dataset.skin = skin;
-    skinButton.textContent = `화풍: ${SKINS[skin].name}`;
-  };
-  skinButton.addEventListener('click', () => {
-    skin = SKIN_IDS[(SKIN_IDS.indexOf(skin) + 1) % SKIN_IDS.length];
-    wear();
-  });
   for (const each of MODES) modeButtons[each].addEventListener('click', () => { mode = each; begin(); sheet.close(); });
   for (const each of PRESET_NAMES) presetButtons[each].addEventListener('click', () => { preset = each; begin(); sheet.close(); });
+  for (const each of ['normal', 'triple'] as const) amountButtons[each].addEventListener('click', () => { amount = each; begin(); sheet.close(); });
   for (const steering of ['follow', 'drag'] as const) {
     steerButtons[steering].addEventListener('click', () => {
       controls.steering = steering;
@@ -120,15 +117,18 @@ async function main(): Promise<void> {
     const typical = sorted[Math.floor(sorted.length / 2)];
     const slow = sorted[Math.floor(sorted.length * 0.95)];
     stats.textContent = typical === undefined || playing < 1 ? '조금 플레이하면 표시돼요.'
-      : `움직인 시간 ${Math.floor(playing / 60)}분 ${Math.floor(playing % 60)}초, 초당 ${(world.collected / playing).toFixed(1)}개. 화면은 보통 ${Math.round(1 / typical)}fps, 느릴 때 ${Math.round(1 / slow)}fps`;
+      : `움직인 시간 ${Math.floor(playing / 60)}분 ${Math.floor(playing % 60)}초, 초당 ${((world.collected - head) / playing).toFixed(1)}개. 화면은 보통 ${Math.round(1 / typical)}fps, 느릴 때 ${Math.round(1 / slow)}fps`;
     sheet.showModal();
   });
   need('close', HTMLButtonElement).addEventListener('click', () => sheet.close());
 
-  const measure = (): void => { stage.panelHeight = panel.offsetHeight; };
+  // 그림 화면을 강화 카드 위까지만 둔다. 가려질 곳을 그리지 않고, 카드와 겹쳐 생기는 표시 오류도 막는다.
+  const measure = (): void => {
+    field.style.bottom = `${panel.offsetHeight}px`;
+    stage.app.resize();
+  };
   new ResizeObserver(measure).observe(panel);
   begin();
-  wear();
   measure();
 
   let last = performance.now();
@@ -139,7 +139,7 @@ async function main(): Promise<void> {
     last = now;
     // 탭을 떠났다 돌아왔을 때 밀린 시간을 한꺼번에 계산하지 않는다.
     const seconds = Math.min(0.1, elapsed);
-    controls.playerScreen = { x: stage.app.screen.width / 2, y: (stage.app.screen.height - stage.panelHeight) / 2 };
+    controls.playerScreen = { x: stage.app.screen.width / 2, y: stage.app.screen.height / 2 };
     if (!sheet.open) {
       debt += seconds;
       if (controls.active) {
@@ -154,7 +154,7 @@ async function main(): Promise<void> {
         sound.react(events);
         debt -= TUNING.stepSeconds;
       }
-      if (!done && total() >= TUNING.goal) {
+      if (!done && world.collected >= TUNING.goal) {
         done = true;
         how.textContent = `작업 완료! ${TUNING.goal.toLocaleString('ko-KR')}개를 수거했어요. 계속 일해도 돼요`;
         how.hidden = false;

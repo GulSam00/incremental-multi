@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { KINDS } from '../data/kinds';
 import { MODES, TUNING } from '../data/tuning';
 import { runBot } from './bot';
 import { Progress, statsFor } from './progress';
@@ -88,4 +89,21 @@ it('강화: 코인이 모자라면 그대로이고, 음수가 되지 않는다',
   expect(progress.buy('capacity')).toBe(false);
   while (progress.buy('range'));
   expect(progress.levels.range).toBe(TUNING.upgrades.range.max);
+});
+
+it('처음에는 한 종류만 나오고, 정해진 만큼 모으면 다음 종류가 더해진다', () => {
+  const world = new World('direct', 5);
+  expect(new Set(world.kind)).toEqual(new Set([0]));
+  expect(world.rare.some((value) => value === 1)).toBe(false);
+  world.stats = strong;
+  const unlocks = play(world, 60).filter((event) => event.type === 'unlock');
+  expect(world.collected).toBeGreaterThanOrEqual(KINDS[1].unlockAt);
+  expect(unlocks.map((event) => event.kind)).toEqual(KINDS.slice(1).filter((kind) => kind.unlockAt <= world.collected).map((_, index) => index + 1));
+  expect(Math.max(...world.kind)).toBe(world.unlocked - 1);
+});
+
+it('중간부터 시작하면 그때까지 열린 종류가 함께 나온다', () => {
+  const world = new World('direct', 5, TUNING.world.itemCount, KINDS[3].unlockAt);
+  expect(world.unlocked).toBe(4);
+  expect(new Set(world.kind).size).toBe(4);
 });

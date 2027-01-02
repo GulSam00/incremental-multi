@@ -1,4 +1,4 @@
-import { SHAPES_PER_SIZE } from '../data/objects';
+import { KINDS, heaviness } from '../data/kinds';
 import { TUNING, noLevels, type Mode } from '../data/tuning';
 import { SpatialGrid } from './grid';
 import { statsFor, type Stats } from './progress';
@@ -14,9 +14,10 @@ export interface StepInput {
 
 /** 화면과 소리는 이 사건만 보고 반응한다. 규칙은 화면을 모른다. */
 export type WorldEvent =
-  | { readonly type: 'collect'; readonly x: number; readonly y: number; readonly size: number; readonly rare: boolean; readonly value: number }
+  | { readonly type: 'collect'; readonly x: number; readonly y: number; readonly heavy: number; readonly rare: boolean; readonly value: number }
   | { readonly type: 'attach'; readonly x: number; readonly y: number; readonly rare: boolean }
   | { readonly type: 'unload'; readonly x: number; readonly y: number; readonly count: number }
+  | { readonly type: 'unlock'; readonly kind: number }
   | { readonly type: 'full' };
 
 export interface Point { x: number; y: number }
@@ -30,8 +31,8 @@ export class World {
   readonly previousX: Float32Array;
   readonly previousY: Float32Array;
   readonly state: Uint8Array;
-  readonly sizeIndex: Uint8Array;
-  readonly shape: Uint8Array;
+  /** KINDS의 번호. */
+  readonly kind: Uint8Array;
   readonly rare: Uint8Array;
   readonly angle: Float32Array;
   readonly grid: SpatialGrid;
@@ -43,7 +44,9 @@ export class World {
   readonly helpers: Helper[] = [];
   /** 강화하면 바깥에서 바꿔 끼운다. */
   stats: Stats = statsFor(noLevels());
-  collected = 0;
+  collected: number;
+  /** 지금까지 나오기 시작한 종류의 수. */
+  unlocked = 1;
 
   private readonly velocityX: Float32Array;
   private readonly velocityY: Float32Array;
@@ -59,7 +62,9 @@ export class World {
   private readonly clusters: readonly Point[];
   private events: WorldEvent[] = [];
 
-  constructor(readonly mode: Mode, seed: number, count: number = TUNING.world.itemCount) {
+  constructor(readonly mode: Mode, seed: number, count: number = TUNING.world.itemCount, collected = 0) {
+    this.collected = collected;
+    while (this.canUnlock()) this.unlocked += 1;
     this.count = count;
     this.x = new Float32Array(count);
     this.y = new Float32Array(count);
@@ -70,8 +75,7 @@ export class World {
     this.age = new Float32Array(count);
     this.angle = new Float32Array(count);
     this.state = new Uint8Array(count);
-    this.sizeIndex = new Uint8Array(count);
-    this.shape = new Uint8Array(count);
+    this.kind = new Uint8Array(count);
     this.rare = new Uint8Array(count);
     this.goal = new Uint8Array(count);
     this.grid = new SpatialGrid(this.size, TUNING.world.cell, count);
@@ -88,14 +92,36 @@ export class World {
     this.random = createRandom(seed);
     this.clusters = Array.from({ length: TUNING.world.clusterCount }, () => ({ x: this.random() * this.size, y: this.random() * this.size }));
     for (let id = 0; id < count; id++) {
-      let roll = this.random();
-      let size = 0;
-      while (size < TUNING.sizes.length - 1 && roll >= TUNING.sizes[size].share) roll -= TUNING.sizes[size++].share;
-      this.sizeIndex[id] = size;
-      this.shape[id] = Math.floor(this.random() * SHAPES_PER_SIZE);
-      this.rare[id] = this.random() < TUNING.rare.chance ? 1 : 0;
+      this.pickKind(id);
       this.angle[id] = this.random() * Math.PI * 2;
       this.putOnFloor(id, TUNING.world.startClear);
+    }
+  }
+
+  private canUnlock(): boolean {
+    return this.unlocked < KINDS.length && this.collected >= KINDS[this.unlocked].unlockAt;
+  }
+
+  private pickKind(id: number): void {
+    const open = KINDS.slice(0, this.unlocked);
+    let roll = this.random() * open.reduce((sum, kind) => sum + kind.share, 0);
+    const found = open.findIndex((kind) => (roll -= kind.share) < 0);
+    this.kind[id] = Math.max(0, found);
+    this.rare[id] = this.unlocked >= TUNING.rare.fromKinds && this.random() < TUNING.rare.chance ? 1 : 0;
+  }
+
+  /** 새 종류를 연다. 다시 채워질 때까지 기다리면 늦으므로, 화면 밖 물건 일부를 새 종류로 바꾼다. */
+  private unlockKinds(): void {
+    while (this.canUnlock()) {
+      const added = this.unlocked++;
+      const share = KINDS[added].share / KINDS.slice(0, this.unlocked).reduce((sum, kind) => sum + kind.share, 0);
+      for (let id = 0; id < this.count; id++) {
+        if (this.state[id] !== ItemState.Floor || this.random() >= share) continue;
+        if (Math.hypot(this.x[id] - this.player.x, this.y[id] - this.player.y) < TUNING.world.mixDistance) continue;
+        this.kind[id] = added;
+        this.rare[id] = 0;
+      }
+      this.events.push({ type: 'unlock', kind: added });
     }
   }
 
@@ -128,7 +154,9 @@ export class World {
     this.clock += dt;
     while (this.waiting.length > 0 && this.waiting[0].at <= this.clock) {
       const next = this.waiting.shift();
-      if (next !== undefined) this.putOnFloor(next.id, TUNING.world.respawnDistance);
+      if (next === undefined) return;
+      this.pickKind(next.id);
+      this.putOnFloor(next.id, TUNING.world.respawnDistance);
     }
   }
 
@@ -144,6 +172,7 @@ export class World {
       this.unload(dt);
     }
     this.moveActive(dt);
+    this.unlockKinds();
     this.refill(dt);
     return this.events;
   }
@@ -281,7 +310,7 @@ export class World {
   }
 
   private moveActive(dt: number): void {
-    const { startSpeed, acceleration, maxSpeed, recoilSeconds } = TUNING.pull;
+    const { startSpeed, acceleration, maxSpeed, recoilSeconds, heavyDrag } = TUNING.pull;
     let kept = 0;
     for (const id of this.active) {
       const age = (this.age[id] += dt);
@@ -292,7 +321,7 @@ export class World {
         const dy = target.y - this.y[id];
         const distance = Math.hypot(dx, dy);
         if (age > recoilSeconds) {
-          const drag = TUNING.sizes[this.sizeIndex[id]].drag;
+          const drag = 1 + heaviness(KINDS[this.kind[id]]) * heavyDrag;
           const speed = Math.min(maxSpeed, startSpeed + (acceleration * (age - recoilSeconds)) / drag);
           if (distance <= TUNING.player.radius * 0.6 + speed * dt) {
             this.finish(id, target);
@@ -315,8 +344,8 @@ export class World {
     this.collected += 1;
     this.waiting.push({ id, at: this.clock + TUNING.world.respawnSeconds });
     const rare = this.rare[id] === 1;
-    const value = rare ? TUNING.rare.value : TUNING.sizes[this.sizeIndex[id]].value;
-    this.events.push({ type: 'collect', x: at.x, y: at.y, size: this.sizeIndex[id], rare, value });
+    const value = rare ? TUNING.rare.value : KINDS[this.kind[id]].value;
+    this.events.push({ type: 'collect', x: at.x, y: at.y, heavy: heaviness(KINDS[this.kind[id]]), rare, value });
   }
 
   private dragCarried(dt: number): void {

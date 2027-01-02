@@ -1,4 +1,4 @@
-import type { Part } from '../../data/objects';
+import type { Part } from '../data/objects';
 
 /** 데이터에 적힌 모양을 캔버스 길로 바꾼다. unit은 1이 몇 픽셀인지. */
 export function trace(part: Exclude<Part, { kind: 'line' }>, unit: number): Path2D {
