@@ -1,0 +1,381 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "id": "item/armchair",
+      "name": "의자",
+      "tier": "M",
+      "file": "src/item/armchair.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/bathtub",
+      "name": "욕조",
+      "tier": "L",
+      "file": "src/item/bathtub.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/book",
+      "name": "책",
+      "tier": "S",
+      "file": "src/item/book.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/car",
+      "name": "자동차",
+      "tier": "L",
+      "file": "src/item/car.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/console",
+      "name": "휴대용 게임기",
+      "tier": "S",
+      "file": "src/item/console.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/duck",
+      "name": "고무 오리",
+      "tier": "S",
+      "file": "src/item/duck.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/guitar",
+      "name": "기타",
+      "tier": "M",
+      "file": "src/item/guitar.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/house",
+      "name": "집",
+      "tier": "XL",
+      "file": "src/item/house.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/key",
+      "name": "열쇠",
+      "tier": "S",
+      "file": "src/item/key.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/letter",
+      "name": "편지",
+      "tier": "S",
+      "file": "src/item/letter.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/mug",
+      "name": "컵",
+      "tier": "S",
+      "file": "src/item/mug.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/plant",
+      "name": "화분",
+      "tier": "S",
+      "file": "src/item/plant.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/rowboat",
+      "name": "나룻배",
+      "tier": "L",
+      "file": "src/item/rowboat.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/sock",
+      "name": "양말",
+      "tier": "S",
+      "file": "src/item/sock.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/suitcase",
+      "name": "여행 가방",
+      "tier": "M",
+      "file": "src/item/suitcase.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "item/umbrella",
+      "name": "우산",
+      "tier": "M",
+      "file": "src/item/umbrella.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "actor/collector",
+      "name": "수집가",
+      "tier": "M",
+      "file": "src/actor/collector.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "actor/helper-bot",
+      "name": "도우미 로봇",
+      "tier": "M",
+      "file": "src/actor/helper-bot.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "actor/rover",
+      "name": "수거차",
+      "tier": "L",
+      "file": "src/actor/rover.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "prop/beacon",
+      "name": "착륙 표시등",
+      "tier": "M",
+      "file": "src/prop/beacon.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "prop/salvage-ship",
+      "name": "회수선",
+      "tier": "XL",
+      "file": "src/prop/salvage-ship.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "env/meadow-crater",
+      "name": "구덩이",
+      "tier": "L",
+      "file": "src/env/meadow-crater.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "env/meadow-rock",
+      "name": "바위",
+      "tier": "M",
+      "file": "src/env/meadow-rock.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "env/meadow-tuft",
+      "name": "덤불",
+      "tier": "S",
+      "file": "src/env/meadow-tuft.svg",
+      "license": "project",
+      "status": "draft",
+      "origin": {
+        "kind": "ai",
+        "tool": "Claude",
+        "method": "SVG 코드로 직접 작성"
+      }
+    },
+    {
+      "id": "icon/magnet",
+      "name": "흡입 범위",
+      "tier": "icon",
+      "file": "external/lucide/magnet.svg",
+      "license": "ISC",
+      "status": "draft",
+      "origin": {
+        "kind": "external",
+        "author": "Lucide Icons and Contributors",
+        "url": "https://www.npmjs.com/package/lucide-static",
+        "version": "1.97.0",
+        "licenseFile": "external/lucide/LICENSE",
+        "sha256": "585c4f0644c43531f133f0f200cf3a314b36c267ecd2def7d4315b8ed288d41b"
+      }
+    },
+    {
+      "id": "icon/gauge",
+      "name": "이동 속도",
+      "tier": "icon",
+      "file": "external/lucide/gauge.svg",
+      "license": "ISC",
+      "status": "draft",
+      "origin": {
+        "kind": "external",
+        "author": "Lucide Icons and Contributors",
+        "url": "https://www.npmjs.com/package/lucide-static",
+        "version": "1.97.0",
+        "licenseFile": "external/lucide/LICENSE",
+        "sha256": "bedf9fe5826486ccacaa8c4c8337b596ec6e410c82f3abf09fed62345612a1e9"
+      }
+    },
+    {
+      "id": "icon/backpack",
+      "name": "가방 용량",
+      "tier": "icon",
+      "file": "external/lucide/backpack.svg",
+      "license": "ISC",
+      "status": "draft",
+      "origin": {
+        "kind": "external",
+        "author": "Lucide Icons and Contributors",
+        "url": "https://www.npmjs.com/package/lucide-static",
+        "version": "1.97.0",
+        "licenseFile": "external/lucide/LICENSE",
+        "sha256": "4cb7030c92466c1ee14374cad8f33d9aefcedc5b595af4fcca531cb214c4e031"
+      }
+    },
+    {
+      "id": "icon/bot",
+      "name": "도우미",
+      "tier": "icon",
+      "file": "external/lucide/bot.svg",
+      "license": "ISC",
+      "status": "draft",
+      "origin": {
+        "kind": "external",
+        "author": "Lucide Icons and Contributors",
+        "url": "https://www.npmjs.com/package/lucide-static",
+        "version": "1.97.0",
+        "licenseFile": "external/lucide/LICENSE",
+        "sha256": "90de45080cb35e53690e2e9a569f3739b43fda906cd77e7f7ce5e9f3af606dbd"
+      }
+    }
+  ]
+}

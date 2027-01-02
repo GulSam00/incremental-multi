@@ -1,0 +1,17 @@
+{
+  "ramps": {
+    "coral": { "light": "#ff8a6b", "base": "#ff6444", "shade": "#d9432a", "reservedFor": ["actor", "prop"], "note": "플레이어와 상호작용 대상 전용. 물건에 쓰지 않는다" },
+    "sun": { "light": "#ffe58a", "base": "#ffd34e", "shade": "#e5a52c" },
+    "sky": { "light": "#8fb6ff", "base": "#4f86f7", "shade": "#2f5fc4" },
+    "leaf": { "light": "#7ed9a4", "base": "#35b37e", "shade": "#1f8560" },
+    "plum": { "light": "#e39be8", "base": "#c065cc", "shade": "#8d3f9d" },
+    "cream": { "light": "#fffdf3", "base": "#f6f0dc", "shade": "#d8cdb0" },
+    "metal": { "light": "#e3edf0", "base": "#b4c5cc", "shade": "#7f959f" },
+    "wood": { "light": "#e0a56c", "base": "#b97a45", "shade": "#86532b" },
+    "glass": { "light": "#c9f4f2", "base": "#6fd3d6", "shade": "#3a9ea6" },
+    "ink": { "light": "#35545c", "base": "#1f3a42", "shade": "#12262c" },
+    "meadow": { "light": "#619a92", "base": "#4d8580", "shade": "#3d6f6d", "reservedFor": ["env"], "note": "바닥과 지형 전용. 채도를 낮춰 물건이 떠 보이게 한다" },
+    "desert": { "light": "#d9b184", "base": "#c49a6c", "shade": "#a67e54", "reservedFor": ["env"] },
+    "ice": { "light": "#a9bfd6", "base": "#8ea8c3", "shade": "#728daa", "reservedFor": ["env"] }
+  }
+}
